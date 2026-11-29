@@ -93,6 +93,7 @@ struct {{Repository}}: {{Repository}}Protocol, Sendable {
 ```swift
 // Packages/StateStreamKit/Sources/StateStreamKit/StateBroadcaster.swift
 // Shared once for all features -- do not copy into feature packages.
+// StateStreamKit's Package.swift must use `// swift-tools-version: 6.2` (needed for `isolated deinit`).
 @MainActor
 public final class StateBroadcaster<State: Sendable> {
     public private(set) var current: State
@@ -176,6 +177,7 @@ final class {{Screen}}ViewModel {
             let result = try await useCase.execute(input: ...)
             state.loadState = .loaded(result)
         } catch {
+            // `execute` throws(DomainError), so `error` is a Sendable DomainError
             state.loadState = .failed(error)
         }
     }
@@ -262,16 +264,18 @@ The View renders only its local `state` copy. Several Views (e.g., a list and a 
 
 ```swift
 enum LoadState<T: Sendable>: Sendable {
-    case idle, loading, loaded(T), failed(Error)
+    case idle, loading, loaded(T), failed(DomainError)
 }
 ```
+
+`failed` holds the typed `DomainError` (not `any Error`, which is not `Sendable`), so `LoadState` compiles under Swift 6 strict concurrency and can conditionally conform to `Equatable`.
 
 ### Typed Throws
 
 ```swift
-enum NetworkError: Error, Sendable { case noConnection, timeout, serverError(Int) }
-enum RepositoryError: Error, Sendable { case notFound, mappingFailed, network(NetworkError) }
-enum DomainError: Error, Sendable { case invalidInput, repository(RepositoryError) }
+enum NetworkError: Error, Sendable, Equatable { case noConnection, timeout, serverError(Int) }
+enum RepositoryError: Error, Sendable, Equatable { case notFound, mappingFailed, network(NetworkError) }
+enum DomainError: Error, Sendable, Equatable { case invalidInput, repository(RepositoryError) }
 
 // Map at boundaries
 func fetch() async throws(RepositoryError) -> [Entity] {

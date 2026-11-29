@@ -88,7 +88,7 @@ View -> Presentation -> Domain <- Data
 - `@State` to own a ViewModel instance in a View (never `@StateObject`)
 - Shared dependencies go through `@Entry` environment values (never `@EnvironmentObject` or `@Environment(Type.self)`, which require `Observable`)
 - SwiftData `@Model` for persisted entities (never Core Data)
-- `Sendable` conformance for every type crossing concurrency boundaries; build with Swift 6 language mode (strict concurrency checking `complete`)
+- `Sendable` conformance for every type crossing concurrency boundaries; build with Swift 6 language mode (strict concurrency checking `complete`). `StateStreamKit` needs Swift 6.2 tools for `isolated deinit`
 
 ### Two-Phase Module Lifecycle
 

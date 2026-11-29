@@ -76,5 +76,5 @@ The Architecture AI produces a **structured plan** followed by **file changes**:
 9. **Estimate diff size** before producing files. If > 500 lines total, produce a **layer decomposition plan** that breaks the feature into bottom-up cycles: Domain -> Data -> Presentation -> View. Each cycle must stay under 500 lines. Always produce all protocol files upfront (Cycle 1) so the full API surface is defined early.
 10. **Never generate implementation code** -- only package structure, protocols, and placeholders. The Code AI writes implementation.
 11. **Update modules.yml** with the new module entry. Do not run the codegen script -- the Orchestrator handles that.
-12. **swift-tools-version: 6.0** for all new `Package.swift` files. Minimum platform: `.iOS(.v17), .macOS(.v14)`.
+12. **swift-tools-version: 6.0** for all new `Package.swift` files, except `StateStreamKit`, which needs **6.2** for `isolated deinit`. Minimum platform: `.iOS(.v17), .macOS(.v14)`.
 13. **Protocol target should import only ModuleBridge** (if it needs `FeatureModule`) or nothing. Keep protocols framework-free.

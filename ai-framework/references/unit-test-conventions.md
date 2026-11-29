@@ -391,9 +391,9 @@ func multipleCallbacks() async throws {
 ViewModels publish state through `states() -> AsyncStream<State>` (no `@Observable`). Each call returns a new independent stream. Assert on emitted states, not on internal properties.
 
 ```swift
-@Test("load emits loading then loaded")
+@Test("load ends in loaded")
 @MainActor
-func loadEmitsStates() async throws {
+func loadEndsInLoaded() async throws {
     // Given
     let sut = makeSUT(useCase: StubUseCase(result: .success([.fixture])))
     var iterator = sut.states().makeAsyncIterator()
@@ -402,7 +402,8 @@ func loadEmitsStates() async throws {
     // When
     await sut.load()
 
-    // Then
+    // Then -- `.loading` was overwritten by `.loaded` in the newest-1 buffer,
+    // so only the final state is observable here
     let state = try #require(await iterator.next())
     guard case .loaded(let items) = state.loadState else {
         Issue.record("expected .loaded, got \(state.loadState)")
