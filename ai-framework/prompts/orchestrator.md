@@ -128,7 +128,7 @@ Re-invoke Secretary AI and continue to Cycle 2 on the new base.
 
 ### Cycle 3: Presentation Layer
 
-**Scope**: ViewModels (`@Observable`, `@MainActor`).
+**Scope**: ViewModels (`@MainActor`, state published to multiple readers via `StateBroadcaster` / `AsyncStream`; no `@Observable`).
 
 **Unit Test AI**: Write tests for ViewModels (stub use cases).
 

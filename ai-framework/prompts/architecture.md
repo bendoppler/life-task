@@ -20,7 +20,7 @@ App Package (top) -> Feature Packages -> Shared Feature Packages -> Shared Packa
   - `{{Feature}}` -- concrete implementation
   - Plus a `{{Feature}}Tests` test target
 - **Shared Feature Packages**: extracted business logic that multiple features need. Lives in `Packages/` alongside feature packages but at a lower dependency level. Examples: `PaymentKit` (shared payment logic), `UserProfileKit` (shared user model), `AnalyticsKit` (shared tracking). These follow the same Protocol/Implementation split as feature packages.
-- **Shared Packages**: infrastructure concerns with no business logic. `ModuleBridge` (separate `Package.swift`), `NetworkKit`, `DatabaseKit`, etc.
+- **Shared Packages**: infrastructure concerns with no business logic. `ModuleBridge` (separate `Package.swift`), `StateStreamKit` (multi-reader `AsyncStream` state broadcasting for ViewModels; every feature package with a Presentation layer depends on it), `NetworkKit`, `DatabaseKit`, etc.
 
 ### ModuleBridge Integration
 

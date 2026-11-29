@@ -139,7 +139,7 @@ Generated: {{TIMESTAMP}}
 ### ModuleBridge
 | File | Type | Purpose |
 |------|------|---------|
-| `ModuleBridge.swift` | class | Observable container with generic register/resolve |
+| `ModuleBridge.swift` | class | `@MainActor` container with generic register/resolve |
 
 ### {{FeatureName}}
 | File | Type | Purpose |

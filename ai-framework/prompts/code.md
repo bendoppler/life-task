@@ -91,15 +91,75 @@ struct {{Repository}}: {{Repository}}Protocol, Sendable {
 ### Step 4: Implement the Presentation Layer
 
 ```swift
-// Presentation/{{Screen}}ViewModel.swift
-import Foundation
-
-@Observable
+// Packages/StateStreamKit/Sources/StateStreamKit/StateBroadcaster.swift
+// Shared once for all features -- do not copy into feature packages.
 @MainActor
-final class {{Screen}}ViewModel {
-    // MARK: - State
+public final class StateBroadcaster<State: Sendable> {
+    public private(set) var current: State
+    private var continuations: [Int: AsyncStream<State>.Continuation] = [:]
+    private var nextID = 0
+
+    public init(_ initial: State) {
+        current = initial
+    }
+
+    /// A new independent stream per reader. Starts with the current state.
+    public func stream() -> AsyncStream<State> {
+        let (stream, continuation) = AsyncStream.makeStream(
+            of: State.self,
+            bufferingPolicy: .bufferingNewest(1)
+        )
+        let id = nextID
+        nextID += 1
+        continuations[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { @MainActor in self?.continuations[id] = nil }
+        }
+        continuation.yield(current)
+        return stream
+    }
+
+    public func send(_ state: State) {
+        current = state
+        for continuation in continuations.values {
+            continuation.yield(state)
+        }
+    }
+
+    public func finish() {
+        for continuation in continuations.values {
+            continuation.finish()
+        }
+        continuations.removeAll()
+    }
+
+    isolated deinit { finish() }
+}
+```
+
+```swift
+// Presentation/{{Screen}}State.swift
+struct {{Screen}}State: Sendable {
     var loadState: LoadState<[{{Entity}}]> = .idle
     var errorMessage: String?
+}
+
+// Presentation/{{Screen}}ViewModel.swift
+import StateStreamKit
+
+@MainActor
+final class {{Screen}}ViewModel {
+    // MARK: - State (multi-reader)
+    private let broadcaster = StateBroadcaster({{Screen}}State())
+    private var state: {{Screen}}State {
+        get { broadcaster.current }
+        set { broadcaster.send(newValue) }
+    }
+
+    /// Each caller gets its own stream; safe for several Views/tests at once.
+    func states() -> AsyncStream<{{Screen}}State> {
+        broadcaster.stream()
+    }
 
     // MARK: - Dependencies
     private let useCase: {{UseCase}}UseCase
@@ -111,16 +171,22 @@ final class {{Screen}}ViewModel {
 
     // MARK: - Actions
     func load() async {
-        loadState = .loading
+        state.loadState = .loading
         do {
             let result = try await useCase.execute(input: ...)
-            loadState = .loaded(result)
+            state.loadState = .loaded(result)
         } catch {
-            loadState = .failed(error)
+            state.loadState = .failed(error)
         }
     }
 }
 ```
+
+Rules:
+- Never use `@Observable`, `ObservableObject`, `@Published`, or Combine.
+- Never store a single `AsyncStream` on the ViewModel or create continuations by hand; always go through `StateBroadcaster`.
+- Mutate only the private `state`; each assignment sends one emission to every reader. Group related changes into a single assignment (`var next = state; ...; state = next`) when they must appear atomically.
+- `{{UseCase}}UseCase` and everything it returns must be `Sendable`.
 
 ### Step 5: Implement the Module
 
@@ -129,7 +195,7 @@ final class {{Screen}}ViewModel {
 import ModuleBridge
 import {{FeatureName}}Protocol
 
-@Observable
+@MainActor
 public final class {{FeatureName}}Module: FeatureModule, {{FeatureName}}Providing {
 
     // MARK: - Phase 1: Internal setup
@@ -157,15 +223,26 @@ import SwiftUI
 
 struct {{Screen}}View: View {
     @State private var viewModel: {{Screen}}ViewModel
+    @State private var state = {{Screen}}State()
 
-    init(viewModel: {{Screen}}ViewModel = {{Screen}}ViewModel()) {
+    init(viewModel: {{Screen}}ViewModel) {
         _viewModel = State(initialValue: viewModel)
     }
 
     var body: some View {
-        switch viewModel.loadState {
+        content
+            .task {
+                for await newState in viewModel.states() {
+                    state = newState
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch state.loadState {
         case .idle:
-            Color.clear.onAppear { Task { await viewModel.load() } }
+            Color.clear.task { await viewModel.load() }
         case .loading:
             ProgressView()
         case .loaded(let items):
@@ -176,6 +253,8 @@ struct {{Screen}}View: View {
     }
 }
 ```
+
+The View renders only its local `state` copy. Several Views (e.g., a list and a badge) may each subscribe to the same ViewModel with their own `states()` call. `.task` ties the `for await` loop to the View's lifetime and cancels it on disappear. Never read ViewModel properties directly in `body`.
 
 ## Swift Expert Techniques
 
