@@ -375,7 +375,7 @@ func multipleCallbacks() async throws {
         delegate.onUpdate = { _ in
             confirm() // Called multiple times
         }
-        viewModel.performUpdates()
+        service.performUpdates()
     }
 }
 ```
@@ -385,6 +385,78 @@ func multipleCallbacks() async throws {
 * Call `confirm()` when the expected callback/closure executes
 * Can specify `expectedCount` for callbacks that should fire multiple times
 * Replaces XCTest's `XCTestExpectation` and `fulfill()`
+
+### Testing ViewModel State Streams (`AsyncStream`)
+
+ViewModels publish state through `states() -> AsyncStream<State>` (no `@Observable`). Each call returns a new independent stream. Assert on emitted states, not on internal properties.
+
+```swift
+@Test("load ends in loaded")
+@MainActor
+func loadEndsInLoaded() async throws {
+    // Given
+    let sut = makeSUT(useCase: StubUseCase(result: .success([.fixture])))
+    var iterator = sut.states().makeAsyncIterator()
+    _ = await iterator.next() // initial state
+
+    // When
+    await sut.load()
+
+    // Then -- `.loading` was overwritten by `.loaded` in the newest-1 buffer,
+    // so only the final state is observable here
+    let state = try #require(await iterator.next())
+    guard case .loaded(let items) = state.loadState else {
+        Issue.record("expected .loaded, got \(state.loadState)")
+        return
+    }
+    #expect(items == [.fixture])
+}
+```
+
+```swift
+@Test("every reader receives the same state")
+@MainActor
+func multipleReaders() async throws {
+    // Given
+    let sut = makeSUT(useCase: StubUseCase(result: .success([.fixture])))
+    var first = sut.states().makeAsyncIterator()
+    var second = sut.states().makeAsyncIterator()
+    _ = await first.next()
+    _ = await second.next()
+
+    // When
+    await sut.load()
+
+    // Then
+    let a = try #require(await first.next())
+    let b = try #require(await second.next())
+    guard case .loaded = a.loadState, case .loaded = b.loadState else {
+        Issue.record("both readers should see .loaded")
+        return
+    }
+}
+
+@Test("a late reader starts with the current state")
+@MainActor
+func lateReaderGetsCurrentState() async throws {
+    let sut = makeSUT(useCase: StubUseCase(result: .success([.fixture])))
+    await sut.load()
+
+    var late = sut.states().makeAsyncIterator()
+    let state = try #require(await late.next())
+    guard case .loaded = state.loadState else {
+        Issue.record("late reader should start at .loaded")
+        return
+    }
+}
+```
+
+**Key points:**
+* Mark ViewModel tests `@MainActor` (ViewModels are `@MainActor`)
+* Create the iterator **before** triggering the action, and consume the initial state first
+* The stream buffers `.bufferingNewest(1)`: if the action emits several states before you read, only the latest survives. To assert every intermediate state, read concurrently or use a stub that suspends (e.g., awaits a continuation) between steps
+* Call `states()` once per reader and keep one iterator per returned stream; never share one stream between two loops
+* Never use `confirmation` + `sink`/Combine for ViewModel state
 
 ### Test Organization with `@Suite`
 

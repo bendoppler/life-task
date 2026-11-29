@@ -28,7 +28,7 @@ If `{{CURRENT_LAYER}}` is set, write tests ONLY for that layer:
 |-------|-------------|---------------------|
 | `domain` | Entities (equality, init), Use Cases (business logic) | Stub repositories |
 | `data` | Repositories (mapping, error handling), Mappers (DTO -> Entity) | Stub data sources |
-| `presentation` | ViewModels (state transitions, async coordination) | Stub use cases |
+| `presentation` | ViewModels (state sequence emitted on the `AsyncStream`, async coordination) | Stub use cases |
 
 If `{{CURRENT_LAYER}}` is not set, write tests for all layers (domain, data, presentation) organized into nested `@Suite` groups by layer.
 

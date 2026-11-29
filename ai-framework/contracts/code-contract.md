@@ -44,7 +44,7 @@ Swift source files in `Packages/{{FeatureName}}/Sources/{{FeatureName}}/`.
 
   // Presentation Layer (platform-agnostic)
   Presentation/
-    {{Screen}}ViewModel.swift      # @Observable, @MainActor, owns state
+    {{Screen}}ViewModel.swift      # @MainActor, owns state, publishes via StateBroadcaster (AsyncStream)
 
   // View Layer (PLATFORM-SPECIFIC -- only layer that imports SwiftUI)
   Views/
@@ -63,7 +63,7 @@ View -> Presentation -> Domain <- Data
 ```
 
 - View imports SwiftUI + Presentation
-- Presentation imports Domain only (Foundation allowed, never SwiftUI)
+- Presentation imports Domain only (Foundation and `StateStreamKit` allowed, never SwiftUI)
 - Domain imports nothing (pure Swift, no Foundation if possible)
 - Data imports Domain (implements its protocols)
 - No layer may import a layer above it
@@ -72,17 +72,23 @@ View -> Presentation -> Domain <- Data
 
 - **Only Views are platform-specific.** Everything else is pure Swift.
 - No `#if os(iOS)` below the View layer.
-- ViewModels never import SwiftUI. They expose state; Views observe it.
+- ViewModels never import SwiftUI. They expose state as an `AsyncStream`; Views consume it.
 - If platform-specific behavior is needed below Views, inject it via a protocol.
 
 ### iOS 17+ Conventions
 
-- `@Observable` for ViewModels (never `ObservableObject`)
-- `@MainActor` on ViewModels for thread safety
-- `@State` for reference types in Views (never `@StateObject`)
-- `@Environment(Type.self)` (never `@EnvironmentObject`)
+- **No `@Observable`, no `ObservableObject`, no `@Published`, no Combine.** Observation tracking is not concurrency-aware; state flows through Swift Concurrency instead.
+- ViewModels are `@MainActor final class` and publish state through `StateBroadcaster<State>` from the shared `StateStreamKit` package. Never hand-roll `AsyncStream` continuations in a ViewModel.
+- **Multiple readers are supported.** The ViewModel exposes `func states() -> AsyncStream<State>`; every call returns a new, independent stream (one continuation per reader). Never expose a single stored `AsyncStream` property: `AsyncStream` is single-consumer and a shared one splits values between readers.
+- `State` is a `Sendable` value type (struct/enum). Every change sends a complete new `State` to all readers; never send partial deltas.
+- Each reader's stream buffers `.bufferingNewest(1)`, so a slow reader only sees the latest state and never blocks others.
+- A new reader receives the current state immediately, so a View that subscribes late never renders stale defaults.
+- When a reader's loop ends (task cancelled, View gone), its continuation is removed automatically. When the ViewModel is deallocated, all streams finish so every `for await` loop terminates.
+- Views mirror the stream into local `@State` inside `.task { for await state in viewModel.states() { self.state = state } }`. `.task` cancels the loop when the View disappears.
+- `@State` to own a ViewModel instance in a View (never `@StateObject`)
+- Shared dependencies go through `@Entry` environment values (never `@EnvironmentObject` or `@Environment(Type.self)`, which require `Observable`)
 - SwiftData `@Model` for persisted entities (never Core Data)
-- `Sendable` conformance for types crossing concurrency boundaries
+- `Sendable` conformance for every type crossing concurrency boundaries; build with Swift 6 language mode (strict concurrency checking `complete`). `StateStreamKit` needs Swift 6.2 tools for `isolated deinit`
 
 ### Two-Phase Module Lifecycle
 
