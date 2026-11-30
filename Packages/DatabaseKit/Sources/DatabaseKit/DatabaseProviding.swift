@@ -18,9 +18,19 @@ public protocol DatabaseProviding: Sendable {
 
     /// Runs `block` on the write context, then saves if anything changed.
     /// If `block` throws or the save fails, every change made in the block is rolled back.
+    ///
+    /// Do not return the `persistentModelID` of a model inserted in `block`: the save has not
+    /// happened yet, so that id is temporary and stops resolving afterwards. Use
+    /// `writeReturningID` for that.
     func write<T: Sendable>(
         _ block: @escaping @Sendable (any WriteContext) throws -> T
     ) async throws(DatabaseError) -> T
+
+    /// Like `write`, but `block` returns a model (typically one it inserted) and this returns
+    /// that model's permanent `persistentModelID`, read after the save.
+    func writeReturningID<Model: PersistentModel>(
+        _ block: @escaping @Sendable (any WriteContext) throws -> Model
+    ) async throws(DatabaseError) -> PersistentIdentifier
 
     /// A new, independent stream per caller that emits once after every `write` that
     /// committed changes, and after every iCloud import when sync is on.

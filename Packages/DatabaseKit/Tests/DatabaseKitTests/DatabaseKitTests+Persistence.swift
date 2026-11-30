@@ -77,9 +77,10 @@ extension DatabaseKitTests {
     struct Identifiers {
         let parent = DatabaseKitTests()
 
-        // `write` saves after its block returns, so an id read inside the block is taken
-        // before the save. Core Data treats such ids as temporary; this pins down SwiftData.
-        @Test("an id returned by the write that inserted the model resolves later", arguments: [false, true])
+        // `write` saves after its block returns, so an id read inside its block is temporary
+        // and stops resolving after the save (confirmed: `.notFound`). `writeReturningID`
+        // reads the id after the save instead.
+        @Test("writeReturningID returns a permanent id for the inserted model", arguments: [false, true])
         func idFromInsertingWrite(persistent: Bool) async throws {
             // Given
             let directory = try makeTemporaryDirectory()
@@ -90,10 +91,10 @@ extension DatabaseKitTests {
             let sut = try parent.makeSUT(config: config)
 
             // When
-            let id = try await sut.write { context in
+            let id = try await sut.writeReturningID { context in
                 let note = NoteRecord(title: "new")
                 context.insert(note)
-                return note.persistentModelID
+                return note
             }
 
             // Then

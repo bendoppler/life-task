@@ -15,12 +15,23 @@ actor ContextQueue {
         saving: Bool,
         _ block: @Sendable (any WriteContext) throws -> T
     ) throws(DatabaseError) -> (value: T, saved: Bool) {
+        try perform(saving: saving, block, afterSave: { $0 })
+    }
+
+    /// Runs `block`, saves, then turns what the block produced into the result.
+    /// `afterSave` runs after the save so it can read values that only become final then,
+    /// such as the permanent `persistentModelID` of a model the block inserted.
+    func perform<Produced, T: Sendable>(
+        saving: Bool,
+        _ block: @Sendable (any WriteContext) throws -> Produced,
+        afterSave: @Sendable (Produced) -> T
+    ) throws(DatabaseError) -> (value: T, saved: Bool) {
         let context = ModelContext(container)
         context.autosaveEnabled = false
 
-        let value: T
+        let produced: Produced
         do {
-            value = try block(ContextAdapter(context: context))
+            produced = try block(ContextAdapter(context: context))
         } catch let error as DatabaseError {
             throw error
         } catch {
@@ -28,14 +39,14 @@ actor ContextQueue {
         }
 
         guard saving, context.hasChanges else {
-            return (value, false)
+            return (afterSave(produced), false)
         }
         do {
             try context.save()
         } catch {
             throw DatabaseError.saveFailed(reason: String(describing: error))
         }
-        return (value, true)
+        return (afterSave(produced), true)
     }
 
     /// Deletes every model of every registered type in one save.
