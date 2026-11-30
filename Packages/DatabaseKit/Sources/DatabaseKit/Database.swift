@@ -35,6 +35,14 @@ public final class Database: DatabaseProviding {
         return result.value
     }
 
+    public func writeReturningID<Model: PersistentModel>(
+        _ block: @escaping @Sendable (any WriteContext) throws -> Model
+    ) async throws(DatabaseError) -> PersistentIdentifier {
+        let result = try await writer.perform(saving: true, block) { model in model.persistentModelID }
+        if result.saved { feed.notify() }
+        return result.value
+    }
+
     public func changes() async -> AsyncStream<Void> {
         feed.stream()
     }
