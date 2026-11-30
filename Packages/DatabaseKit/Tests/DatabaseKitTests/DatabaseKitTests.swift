@@ -102,4 +102,38 @@ struct DatabaseKitTests {
             #expect(try await storedTitles(in: sut) == ["keep"])
         }
     }
+
+    // MARK: - Concurrency
+
+    @Suite("concurrency")
+    struct Concurrency {
+        let parent = DatabaseKitTests()
+
+        @Test("many databases can be created at the same time")
+        func concurrentCreation() async throws {
+            // Given
+            let directory = try makeTemporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let parent = parent
+
+            // When: in-memory and on-disk databases are opened and used in parallel
+            let titles = try await withThrowingTaskGroup(of: [String].self) { group in
+                for index in 0..<40 {
+                    group.addTask {
+                        let config: DatabaseConfig = index.isMultiple(of: 2)
+                            ? .inMemory
+                            : .persistent(url: directory.appendingPathComponent("db-\(index).store"))
+                        let sut = try parent.makeSUT(config: config)
+                        try await sut.write { context in context.insert(NoteRecord(title: "\(index)")) }
+                        return try await storedTitles(in: sut)
+                    }
+                }
+                return try await group.reduce(into: []) { $0.append($1) }
+            }
+
+            // Then: every database saw exactly its own write
+            #expect(titles.count == 40)
+            #expect(titles.allSatisfy { $0.count == 1 })
+        }
+    }
 }

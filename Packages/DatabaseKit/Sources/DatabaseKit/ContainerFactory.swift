@@ -1,9 +1,25 @@
 import Foundation
 import SwiftData
+import Synchronization
 
 /// Builds the `ModelContainer` for a config (PDCoreData's `CoreDataStack` + `CoreDataUtil`).
 enum ContainerFactory {
+    /// Core Data is not safe against two containers for the same `@Model` types loading at
+    /// the same moment: both write shared per-entity state while creating SQLite triggers,
+    /// which crashed with EXC_BAD_ACCESS in parallel tests. Building one container at a time
+    /// costs nothing in the app, which builds one at launch.
+    private static let creationLock = Mutex(())
+
     static func makeContainer(
+        config: DatabaseConfig,
+        model: DatabaseModel
+    ) throws(DatabaseError) -> ModelContainer {
+        try creationLock.withLock { _ throws(DatabaseError) -> ModelContainer in
+            try makeContainerUnlocked(config: config, model: model)
+        }
+    }
+
+    private static func makeContainerUnlocked(
         config: DatabaseConfig,
         model: DatabaseModel
     ) throws(DatabaseError) -> ModelContainer {
