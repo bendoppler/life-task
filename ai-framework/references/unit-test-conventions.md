@@ -458,6 +458,67 @@ func lateReaderGetsCurrentState() async throws {
 * Call `states()` once per reader and keep one iterator per returned stream; never share one stream between two loops
 * Never use `confirmation` + `sink`/Combine for ViewModel state
 
+### Testing Repositories Backed by `DatabaseKit`
+
+Test a repository against a real in-memory `Database`, not a stubbed `ReadContext` / `WriteContext`. A stub would have to imitate SwiftData (predicates, sorting, rollback, temporary ids) and can pass while the real store fails. An in-memory database touches no disk, starts empty for every test, and is safe to create in parallel tests.
+
+```swift
+@Suite("{{Repository}}")
+struct {{Repository}}Tests {
+    func makeSUT() throws -> {{Repository}} {
+        let database = try Database(
+            config: .inMemory,
+            model: DatabaseModel(models: {{FeatureName}}Persistence.models)
+        )
+        return {{Repository}}(database: database)
+    }
+
+    @Test("add then all returns the new item")
+    func addThenAll() async throws {
+        // Given
+        let sut = try makeSUT()
+
+        // When
+        let added = try await sut.add(name: "Milk")
+
+        // Then
+        #expect(try await sut.all() == [added])
+    }
+
+    @Test("renaming a missing item throws notFound")
+    func renameMissing() async throws {
+        // Given
+        let sut = try makeSUT()
+
+        // When / Then
+        await #expect(throws: RepositoryError.notFound) {
+            try await sut.rename(id: UUID(), to: "x")
+        }
+    }
+
+    @Test("observeAll emits the current list, then again after a change", .timeLimit(.minutes(1)))
+    func observeAll() async throws {
+        // Given
+        let sut = try makeSUT()
+        var updates = sut.observeAll().makeAsyncIterator()
+        #expect(await updates.next() == [])
+
+        // When
+        let added = try await sut.add(name: "Milk")
+
+        // Then
+        #expect(await updates.next() == [added])
+    }
+}
+```
+
+**Key points:**
+* Use `DatabaseModel(models: {{FeatureName}}Persistence.models)` so the test schema matches the app's.
+* Use `.persistent(url:)` only to test persistence itself (data surviving a reopen), with a fresh temporary directory removed in `defer`. Never point a test at the app's real store.
+* Use cases are still tested with stub repositories (the Domain repository protocol). Only the Data layer talks to a `Database`.
+* Assert on Domain entities and `RepositoryError`, never on `@Model` records or `PersistentIdentifier`.
+* SwiftData exists only on Apple platforms: these tests run with `swift test` on macOS.
+
 ### Test Organization with `@Suite`
 
 Use `@Suite` to group related tests with descriptive names. You can also nest suites to create a hierarchical test structure:

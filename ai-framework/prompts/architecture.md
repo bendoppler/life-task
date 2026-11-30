@@ -20,7 +20,7 @@ App Package (top) -> Feature Packages -> Shared Feature Packages -> Shared Packa
   - `{{Feature}}` -- concrete implementation
   - Plus a `{{Feature}}Tests` test target
 - **Shared Feature Packages**: extracted business logic that multiple features need. Lives in `Packages/` alongside feature packages but at a lower dependency level. Examples: `PaymentKit` (shared payment logic), `UserProfileKit` (shared user model), `AnalyticsKit` (shared tracking). These follow the same Protocol/Implementation split as feature packages.
-- **Shared Packages**: infrastructure concerns with no business logic. `ModuleBridge` (separate `Package.swift`), `StateStreamKit` (multi-reader `AsyncStream` state broadcasting for ViewModels; every feature package with a Presentation layer depends on it), `NetworkKit`, `DatabaseKit`, etc.
+- **Shared Packages**: infrastructure concerns with no business logic. `ModuleBridge` (separate `Package.swift`), `StateStreamKit` (multi-reader `AsyncStream` state broadcasting for ViewModels; every feature package with a Presentation layer depends on it), `DatabaseKit` (SwiftData persistence: `DatabaseProviding` with `read` / `write` blocks; every feature package that stores data depends on it), `NetworkKit`, etc.
 
 ### ModuleBridge Integration
 
@@ -55,7 +55,7 @@ Given `{{FEATURE_REQUEST}}` and `{{PROJECT_STATUS}}`:
 
 - What does this feature need to expose to other modules? -> Protocol
 - What other modules does it need? -> Dependencies on their Protocol targets
-- Does it need shared infrastructure (network, database)? -> Shared package dependencies
+- Does it need shared infrastructure (network, database)? -> Shared package dependencies. Storing data locally -> depend on `DatabaseKit`, list the feature's `@Model` records, and plan `{{FeatureName}}Persistence.models` for the App layer
 - How big will this be? -> Estimate diff size
 
 ### Step 2: Estimate Diff Size and Plan Layer Decomposition
@@ -88,13 +88,14 @@ import PackageDescription
 
 let package = Package(
     name: "{{FeatureName}}",
-    platforms: [.iOS(.v17), .macOS(.v14), .watchOS(.v10), .tvOS(.v17), .visionOS(.v1)],
+    platforms: [.iOS(.v18), .macOS(.v15), .watchOS(.v11), .tvOS(.v18), .visionOS(.v2)],
     products: [
         .library(name: "{{FeatureName}}Protocol", targets: ["{{FeatureName}}Protocol"]),
         .library(name: "{{FeatureName}}", targets: ["{{FeatureName}}"]),
     ],
     dependencies: [
         .package(path: "../ModuleBridge"),
+        // .package(path: "../DatabaseKit"),   // if the feature stores data
         // Add other protocol package dependencies here
     ],
     targets: [
@@ -109,6 +110,7 @@ let package = Package(
             dependencies: [
                 "{{FeatureName}}Protocol",
                 .product(name: "ModuleBridge", package: "ModuleBridge"),
+                // .product(name: "DatabaseKit", package: "DatabaseKit"),   // if the feature stores data
                 // Shared feature packages and shared packages only -- NEVER other feature packages
             ]
         ),
