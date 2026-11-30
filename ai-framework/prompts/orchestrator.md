@@ -114,13 +114,13 @@ Re-invoke Secretary AI and continue to Cycle 2 on the new base.
 
 ### Cycle 2: Data Layer
 
-**Scope**: DTOs, mappers (DTO -> Entity), repository implementations, data source protocols and implementations.
+**Scope**: DTOs, mappers (DTO -> Entity), repository implementations, data source protocols and implementations. For stored data: `@Model` records, `DatabaseKit`-backed repositories and `{{FeatureName}}Persistence.models`.
 
-**Unit Test AI**: Write tests for repositories and mappers (stub data sources).
+**Unit Test AI**: Write tests for repositories and mappers (stub data sources). `DatabaseKit`-backed repositories are tested against a real in-memory `Database`, not stubs.
 
 **Code AI**: Implement data types. These depend on Domain layer (already merged).
 
-**Verify**: `swift test` passes for domain + data tests.
+**Verify**: `swift test` passes for domain + data tests. SwiftData exists only on Apple platforms, so packages that use `DatabaseKit` are tested on macOS.
 
 **Diff gate**: Same as above. Commit message: `"feat({{feature}}): data layer -- repositories and data sources"`.
 

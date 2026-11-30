@@ -88,6 +88,120 @@ struct {{Repository}}: {{Repository}}Protocol, Sendable {
 }
 ```
 
+#### Persisted data: DatabaseKit
+
+Local persistence always goes through the shared `DatabaseKit` package (SwiftData underneath).
+Features never create a `ModelContainer` or `ModelContext` and never use `@Query`.
+
+```swift
+// Data/Records/{{Entity}}Record.swift -- the SwiftData model, Data layer only
+import Foundation
+import SwiftData
+
+@Model
+final class {{Entity}}Record {
+    // Defaults on every property and no @Attribute(.unique): keeps the record
+    // CloudKit-compatible, so `DatabaseSync.iCloud` can be turned on later.
+    var id: UUID = UUID()
+    var name: String = ""
+
+    init(id: UUID, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
+// Data/Mappers/{{Entity}}Mapper.swift
+extension {{Entity}}Mapper {
+    static func toDomain(_ record: {{Entity}}Record) -> {{Entity}} {
+        {{Entity}}(id: record.id, name: record.name)
+    }
+}
+
+// Data/Mappers/RepositoryError+Database.swift -- typed throws make this switch exhaustive
+import DatabaseKit
+
+extension RepositoryError {
+    init(_ error: DatabaseError) {
+        switch error {
+        case .notFound: self = .notFound
+        case .storeLoadFailed, .fetchFailed, .saveFailed, .operationFailed, .deleteFailed: self = .storage
+        }
+    }
+}
+
+// Data/Repositories/{{Repository}}.swift
+import DatabaseKit
+import Foundation
+import SwiftData
+
+struct {{Repository}}: {{Repository}}Protocol, Sendable {
+    let database: any DatabaseProviding
+
+    func all() async throws(RepositoryError) -> [{{Entity}}] {
+        do {
+            return try await database.read { context in
+                // Map inside the block: @Model records are not Sendable and cannot leave it.
+                try context.fetch(FetchDescriptor<{{Entity}}Record>(sortBy: [SortDescriptor(\.name)]))
+                    .map({{Entity}}Mapper.toDomain)
+            }
+        } catch {
+            throw RepositoryError(error)   // `error` is a DatabaseError
+        }
+    }
+
+    func add(name: String) async throws(RepositoryError) -> {{Entity}} {
+        let entity = {{Entity}}(id: UUID(), name: name)
+        do {
+            try await database.write { context in
+                context.insert({{Entity}}Record(id: entity.id, name: entity.name))
+            }
+        } catch {
+            throw RepositoryError(error)
+        }
+        return entity
+    }
+
+    func rename(id: UUID, to name: String) async throws(RepositoryError) {
+        do {
+            try await database.write { context in
+                let match = FetchDescriptor<{{Entity}}Record>(predicate: #Predicate { $0.id == id })
+                guard let record = try context.fetch(match).first else { throw DatabaseError.notFound }
+                record.name = name
+            }
+        } catch {
+            throw RepositoryError(error)
+        }
+    }
+
+    /// Current items, then a fresh list after every committed change (any feature, or iCloud).
+    func observeAll() -> AsyncStream<[{{Entity}}]> {
+        AsyncStream { continuation in
+            let task = Task {
+                // Subscribe before the first read so a write in between is not missed.
+                let changes = await database.changes()
+                if let items = try? await all() { continuation.yield(items) }
+                for await _ in changes {
+                    if let items = try? await all() { continuation.yield(items) }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+```
+
+Rules:
+- `@Model` records live in `Data/Records/` and never appear outside a `read` / `write` block. Domain entities are plain `Sendable` structs; map inside the block. Returning a record from a block is a compile error.
+- Domain ids are the feature's own `UUID` (stored on the record and looked up with `#Predicate`), never `PersistentIdentifier`: Domain must not import SwiftData.
+- If the Data layer itself needs a record's `PersistentIdentifier`, get it from `writeReturningID`. An id read inside `write`'s block for a just-inserted record is temporary and stops resolving after the save.
+- Every write is all-or-nothing: put changes that belong together in one `write` block. Throw from the block (for example `DatabaseError.notFound`) to roll back.
+- Never call `save()`; `write` saves once when the block returns. `read` cannot change anything.
+- Live data: re-read on each `changes()` value, as in `observeAll()`. There is no merging of contexts and no cache.
+- Map `DatabaseError` to `RepositoryError` with one exhaustive `switch`; never let `DatabaseError` reach Domain.
+- The repository receives `any DatabaseProviding` through its initializer. The feature module gets the instance from the App layer (see the module step below).
+
 ### Step 4: Implement the Presentation Layer
 
 ```swift
@@ -217,6 +331,35 @@ public final class {{FeatureName}}Module: FeatureModule, {{FeatureName}}Providin
 }
 ```
 
+#### Features that persist data
+
+The App layer owns the single `Database`: one store and one schema for every feature.
+
+```swift
+// {{FeatureName}}Persistence.swift -- in the implementation target
+import SwiftData
+
+public enum {{FeatureName}}Persistence {
+    /// Every @Model this feature stores. The App layer adds these to the app's DatabaseModel.
+    public static let models: [any PersistentModel.Type] = [{{Entity}}Record.self]
+}
+
+// In {{FeatureName}}Module.moduleDidConnect(bridge:) -- Phase 2
+let database = bridge.capability((any DatabaseProviding).self)
+let repository = {{Repository}}(database: database)
+
+// App layer, at launch, before bridge.bootstrap()
+let database = try Database(
+    config: .persistent(url: storeURL),   // `.inMemory` for UI tests and previews
+    model: DatabaseModel(models: {{FeatureA}}Persistence.models + {{FeatureB}}Persistence.models)
+)
+bridge.provide((any DatabaseProviding).self, instance: database)
+```
+
+- Build exactly one `Database` per process, at launch. Never create one inside a feature.
+- Adding, removing or changing a `@Model` changes the schema. Lightweight changes migrate automatically; anything else needs a `SchemaMigrationPlan` passed through `DatabaseModel(models:migrationPlan:)`.
+- ModuleBridge is not built yet: match `provide` / `capability` to its real API when it exists.
+
 ### Step 6: Implement the View Layer
 
 ```swift
@@ -274,7 +417,7 @@ enum LoadState<T: Sendable>: Sendable {
 
 ```swift
 enum NetworkError: Error, Sendable, Equatable { case noConnection, timeout, serverError(Int) }
-enum RepositoryError: Error, Sendable, Equatable { case notFound, mappingFailed, network(NetworkError) }
+enum RepositoryError: Error, Sendable, Equatable { case notFound, mappingFailed, storage, network(NetworkError) }
 enum DomainError: Error, Sendable, Equatable { case invalidInput, repository(RepositoryError) }
 
 // Map at boundaries

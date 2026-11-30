@@ -36,7 +36,9 @@ Swift source files in `Packages/{{FeatureName}}/Sources/{{FeatureName}}/`.
     Repositories/
       {{Repository}}.swift         # Implements Domain repository protocols
     DataSources/
-      {{DataSource}}.swift         # API clients, SwiftData stores
+      {{DataSource}}.swift         # API clients
+    Records/
+      {{Entity}}Record.swift       # SwiftData @Model, only touched inside DatabaseKit blocks
     DTOs/
       {{DTO}}.swift                # Data Transfer Objects, mapped to Entities
     Mappers/
@@ -75,7 +77,7 @@ View -> Presentation -> Domain <- Data
 - ViewModels never import SwiftUI. They expose state as an `AsyncStream`; Views consume it.
 - If platform-specific behavior is needed below Views, inject it via a protocol.
 
-### iOS 17+ Conventions
+### iOS 18+ Conventions
 
 - **No `@Observable`, no `ObservableObject`, no `@Published`, no Combine.** Observation tracking is not concurrency-aware; state flows through Swift Concurrency instead.
 - ViewModels are `@MainActor final class` and publish state through `StateBroadcaster<State>` from the shared `StateStreamKit` package. Never hand-roll `AsyncStream` continuations in a ViewModel.
@@ -87,7 +89,12 @@ View -> Presentation -> Domain <- Data
 - Views mirror the stream into local `@State` inside `.task { for await state in viewModel.states() { self.state = state } }`. `.task` cancels the loop when the View disappears.
 - `@State` to own a ViewModel instance in a View (never `@StateObject`)
 - Shared dependencies go through `@Entry` environment values (never `@EnvironmentObject` or `@Environment(Type.self)`, which require `Observable`)
-- SwiftData `@Model` for persisted entities (never Core Data)
+- SwiftData `@Model` for persisted records (never Core Data), always through the shared `DatabaseKit` package:
+  - Repositories take `any DatabaseProviding` and use `read { }` / `write { }`. Never create a `ModelContainer` or `ModelContext`, never call `save()`, never use `@Query`.
+  - `@Model` records stay in `Data/Records/` and inside `read` / `write` blocks; map them to `Sendable` Domain entities inside the block.
+  - Domain ids are the feature's own `UUID`, never `PersistentIdentifier`. When the Data layer needs a new record's `PersistentIdentifier`, use `writeReturningID`.
+  - Live data re-reads on `changes()`. Map `DatabaseError` to `RepositoryError` with an exhaustive `switch`.
+  - Records stay CloudKit-compatible (defaults on all properties, no `@Attribute(.unique)`, optional relationships) so iCloud sync can be switched on later.
 - `Sendable` conformance for every type crossing concurrency boundaries; build with Swift 6 language mode (strict concurrency checking `complete`). `StateStreamKit` needs Swift 6.2 tools for `isolated deinit`
 
 ### Two-Phase Module Lifecycle

@@ -121,12 +121,12 @@ Generated: {{TIMESTAMP}}
 ### ModuleBridge (`Packages/ModuleBridge/`)
 - **Targets**: ModuleBridge (library), ModuleBridgeTests (test)
 - **Dependencies**: none
-- **Platform**: iOS 17+, macOS 14+
+- **Platform**: iOS 18+, macOS 15+
 
 ### {{FeatureName}} (`Packages/{{FeatureName}}/`)
 - **Targets**: {{FeatureName}}Protocol (library), {{FeatureName}} (library), {{FeatureName}}Tests (test)
 - **Dependencies**: ModuleBridge, [other Protocol targets]
-- **Platform**: iOS 17+, macOS 14+
+- **Platform**: iOS 18+, macOS 15+
 
 ## Protocols
 
