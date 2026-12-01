@@ -21,6 +21,18 @@ public final class ModuleBridge {
         store.modules.append((key, module, ModuleContext(store: store, owner: key)))
     }
 
+    /// Offer an App-level capability. Allowed only before `bootstrap()`.
+    public func provide<T>(_ type: T.Type, instance: T) {
+        guard store.phase == .registering else {
+            preconditionFailure("ModuleBridge: provide after bootstrap: \(String(describing: type))")
+        }
+        store.addCapability(type, instance: instance)
+    }
+
+    public func capability<T>(_ type: T.Type) -> T {
+        store.lookupCapability(type)
+    }
+
     public func bootstrap() {
         guard store.phase == .registering else {
             preconditionFailure("ModuleBridge: bootstrap called twice: \(String(describing: ModuleBridge.self))")

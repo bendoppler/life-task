@@ -22,6 +22,6 @@ struct BootstrapTests {
         bridge.register(BetaProviding.self, module: SpyModule(name: "A", log: log))
         bridge.register(SpyModule.self, module: SpyModule(name: "B", log: log))
         bridge.bootstrap()
-        #expect(Array(log.entries.prefix(3)) == ["C.load", "A.load", "B.load"])
+        #expect(log.entries == ["C.load", "A.load", "B.load", "C.connect", "A.connect", "B.connect"])
     }
 }
