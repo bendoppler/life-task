@@ -110,4 +110,10 @@ import Testing
         let manifest = try ManifestParser.parse(text)
         #expect(manifest.modules.first?.module == "VaultModule")
     }
+
+    @Test func unusableSessionNames() {
+        for name in ["self", "Self", "rawValue", "init"] {
+            expectError("modules: []\nsessions:\n  - \(name)\n", line: 3, "'\(name)' cannot be used as a session name")
+        }
+    }
 }

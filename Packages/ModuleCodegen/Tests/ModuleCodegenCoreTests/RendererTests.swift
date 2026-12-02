@@ -43,11 +43,30 @@ import Testing
     }
 
     @Test func reservedPropertyNamesThrow() throws {
-        for module in ["ModuleBridgeModule", "vault"] {
+        let collides = "collides with a name used in the generated bootstrap"
+        let cases: [(module: String, message: String)] = [
+            ("ModuleBridgeModule", "property name 'moduleBridge' \(collides)"),
+            ("vault", "property name 'vault' \(collides)"),
+            ("SelfModule", "'self' cannot be used as a property name"),
+            ("RawValue", "'rawValue' cannot be used as a property name"),
+            ("InitModule", "'init' cannot be used as a property name"),
+        ]
+        for (module, message) in cases {
             let manifest = Manifest(
                 modules: [ModuleEntry(protocolName: "P", module: module, package: "A", protocolPackage: "B", line: 4)],
                 sessions: [])
-            #expect(throws: CodegenError.self) { try Renderer.render(manifest) }
+            do {
+                _ = try Renderer.render(manifest)
+                Issue.record("expected error for \(module)")
+            } catch {
+                #expect(error == CodegenError(line: 4, message: message))
+            }
         }
+    }
+
+    @Test func emptySessionsForwardsBeginSessionWithoutUnreachableCode() throws {
+        let out = try Renderer.render(Manifest(modules: [], sessions: []))
+        #expect(out.contains("func beginSession(_ session: AppSession) {}"))
+        #expect(!out.contains("engine.beginSession"))
     }
 }

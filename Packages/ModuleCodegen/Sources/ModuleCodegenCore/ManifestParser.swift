@@ -13,6 +13,9 @@ public enum ManifestParser {
         static let listValue = "expected '[]' or a block list"
     }
 
+    /// Names the generated code cannot declare as a property or session case.
+    static let unusableNames: Set<String> = ["self", "Self", "rawValue", "init"]
+
     private static let moduleKeys = ["protocol", "module", "package", "protocolPackage"]
 
     private enum Section { case modules, sessions }
@@ -138,6 +141,9 @@ public enum ManifestParser {
         case .sessions:
             let name = String(rest)
             try requireIdentifier(name, line: line)
+            guard !unusableNames.contains(name) else {
+                throw CodegenError(line: line, message: "'\(name)' cannot be used as a session name")
+            }
             guard state.sessionNames.insert(name).inserted else {
                 throw CodegenError(line: line, message: Message.duplicate("session", name))
             }

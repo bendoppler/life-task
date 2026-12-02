@@ -1,13 +1,23 @@
+import Foundation
+
 /// Renders the generated Swift file from a validated manifest.
 public enum Renderer {
+    enum Message {
+        static func unusableProperty(_ name: String) -> String { "'\(name)' cannot be used as a property name" }
+    }
+
     public static func render(_ m: Manifest) throws(CodegenError) -> String {
         var modules: [(entry: ModuleEntry, property: String)] = []
         var seen: Set<String> = []
+        let unusable = ManifestParser.unusableNames
         // Locals in the generated bootstrap are named after properties, so a property must not equal the
         // bootstrap parameter or a type the body refers to.
         let reserved = Set(["moduleBridge"] + m.modules.flatMap { [$0.module, $0.protocolName] })
         for entry in m.modules {
             let property = PropertyName.make(fromModule: entry.module)
+            if unusable.contains(property.filter { $0 != "`" }) {
+                throw CodegenError(line: entry.line, message: Message.unusableProperty(property.filter { $0 != "`" }))
+            }
             guard !reserved.contains(property) else {
                 throw CodegenError(line: entry.line, message: "property name '\(property)' collides with a name used in the generated bootstrap")
             }
@@ -41,7 +51,7 @@ public enum Renderer {
         }
 
         out += "\n@MainActor\nenum ModuleRegistration {\n"
-        out += "    /// Registers every module, runs bridge.bootstrap(), then returns typed access.\n"
+        out += "    /// Registers every module, runs moduleBridge.bootstrap(), then returns typed access.\n"
         out += "    /// The App provides its own capabilities on the bridge before calling this.\n"
         out += "    static func bootstrap(_ moduleBridge: ModuleBridge) -> Modules {\n"
         for (entry, property) in modules {
@@ -51,7 +61,10 @@ public enum Renderer {
         out += "        moduleBridge.bootstrap()\n"
         out += "        return Modules(\(modules.map { "\($0.property): \($0.property)" }.joined(separator: ", ")))\n"
         out += "    }\n}\n"
-        out += streamWrapper
+        let wrapper = m.sessions.isEmpty
+            ? streamWrapper.replacingOccurrences(of: "{ engine.beginSession(session) }", with: "{}")
+            : streamWrapper
+        out += wrapper
         return out
     }
 

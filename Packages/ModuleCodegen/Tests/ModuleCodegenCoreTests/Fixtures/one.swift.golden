@@ -19,7 +19,7 @@ struct Modules {
 
 @MainActor
 enum ModuleRegistration {
-    /// Registers every module, runs bridge.bootstrap(), then returns typed access.
+    /// Registers every module, runs moduleBridge.bootstrap(), then returns typed access.
     /// The App provides its own capabilities on the bridge before calling this.
     static func bootstrap(_ moduleBridge: ModuleBridge) -> Modules {
         let vault = VaultModule()
