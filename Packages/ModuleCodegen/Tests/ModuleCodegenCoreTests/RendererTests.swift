@@ -64,6 +64,15 @@ import Testing
         }
     }
 
+    @Test func checkedInFixtureAppFileMatchesGeneratorOutput() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/GeneratedCheck/Sources/FixtureApp")
+        let manifest = try ManifestParser.parse(String(contentsOf: app.appendingPathComponent("modules.yml"), encoding: .utf8))
+        let checkedIn = try String(contentsOf: app.appendingPathComponent("ModuleRegistration.generated.swift"), encoding: .utf8)
+        #expect(try Renderer.render(manifest) == checkedIn)
+    }
+
     @Test func emptySessionsForwardsBeginSessionWithoutUnreachableCode() throws {
         let out = try Renderer.render(Manifest(modules: [], sessions: []))
         #expect(out.contains("func beginSession(_ session: AppSession) {}"))
