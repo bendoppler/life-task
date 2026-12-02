@@ -338,7 +338,7 @@ public final class {{FeatureName}}Module: FeatureModule, {{FeatureName}}Providin
 
 Rules:
 - Import `FeatureModuleKit`, never `ModuleBridge`. Only the App layer depends on the `ModuleBridge` product.
-- **Features never call each other; only the App coordinates.** `ModuleContext` has no `resolve`, so a feature cannot reach another feature. The compiler enforces this: a feature cannot even import `ModuleBridge`, and the App reaches features only through the generated, typed `Modules`. Cross-feature wiring goes through the App, or through a shared capability.
+- **Features never call each other; only the App coordinates.** `ModuleContext` has no `resolve`, so a feature cannot reach another feature. The package graph and the compiler enforce this: a feature cannot even import `ModuleBridge`, and the App reaches features only through the generated, typed `Modules`. Cross-feature wiring goes through the App, or through a shared capability.
 - All callbacks have empty defaults; implement only what the feature needs.
 - Opt in to session events by also conforming to `SessionModule` (six `session...` callbacks: `sessionWillBegin`, `sessionDidBegin`, `sessionWillEnd`, `sessionDidEnd`, `sessionDidAuthenticate`, `sessionDidDeauthenticate`, each taking a `SessionIdentifier`). A feature never begins or ends a session; it reports its state to the App (for example through an `AsyncStream` on its feature protocol) and the App drives the session.
 

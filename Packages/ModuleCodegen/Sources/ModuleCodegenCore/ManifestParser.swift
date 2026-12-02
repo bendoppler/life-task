@@ -7,6 +7,7 @@ public enum ManifestParser {
         static func duplicateKey(_ key: String) -> String { "duplicate key '\(key)'" }
         static func duplicate(_ kind: String, _ name: String) -> String { "duplicate \(kind) '\(name)'" }
         static func notIdentifier(_ value: String) -> String { "'\(value)' is not a Swift identifier" }
+        static func collides(_ value: String) -> String { "'\(value)' collides with a generated type" }
         static let tab = "tab used for indentation"
         static let indentation = "unexpected indentation"
         static let keyValue = "expected 'key: value'"
@@ -15,6 +16,9 @@ public enum ManifestParser {
 
     /// Names the generated code cannot declare as a property or session case.
     static let unusableNames: Set<String> = ["self", "Self", "rawValue", "init"]
+
+    /// Types the generated file declares or imports; a protocol or module of this name would not compile.
+    static let generatedTypeNames: Set<String> = ["Modules", "ModuleStream", "ModuleRegistration", "AppSession", "ModuleBridge"]
 
     private static let moduleKeys = ["protocol", "module", "package", "protocolPackage"]
 
@@ -55,6 +59,11 @@ public enum ManifestParser {
                 throw CodegenError(line: line, message: Message.duplicateKey(key))
             }
             try ManifestParser.requireIdentifier(value, line: line)
+            if key == "protocol" || key == "module" {
+                guard !ManifestParser.generatedTypeNames.contains(value) else {
+                    throw CodegenError(line: line, message: Message.collides(value))
+                }
+            }
             if key == "protocol" {
                 guard protocols.insert(value).inserted else {
                     throw CodegenError(line: line, message: Message.duplicate("protocol", value))
@@ -161,7 +170,7 @@ public enum ManifestParser {
     }
 
     fileprivate static func requireIdentifier(_ value: String, line: Int) throws(CodegenError) {
-        guard let first = value.unicodeScalars.first,
+        guard value != "_", let first = value.unicodeScalars.first,
               first == "_" || first.isASCIILetter,
               value.unicodeScalars.allSatisfy({ $0 == "_" || $0.isASCIILetter || $0.isASCIIDigit })
         else { throw CodegenError(line: line, message: Message.notIdentifier(value)) }

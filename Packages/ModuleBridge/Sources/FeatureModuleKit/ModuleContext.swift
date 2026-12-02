@@ -12,7 +12,7 @@ public final class ModuleContext {
         self.owner = owner
     }
 
-    /// Offer a capability to other modules. Allowed only in `moduleDidLoad`.
+    /// Offer a capability to the App and to modules that look it up. Allowed only in `moduleDidLoad`.
     public func provide<T>(_ type: T.Type, instance: T) {
         guard store.phase == .loading else {
             preconditionFailure("ModuleBridge: provide outside moduleDidLoad: \(String(describing: type))")

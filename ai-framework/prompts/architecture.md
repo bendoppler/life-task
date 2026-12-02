@@ -38,7 +38,7 @@ Every feature module:
    - `sceneDidBecomeActive()`, `sceneDidBecomeInactive()`, `sceneDidEnterBackground()` -- scene phase callbacks, no parameter
 5. May also conform to `SessionModule` to hear session events (see Sessions)
 
-**Features never call each other; only the App coordinates.** `ModuleContext` has only `provide`, `capability` and `makeChildBridge()`: no `resolve`. Features cannot import `ModuleBridge`. The App reaches features only through the generated, typed `Modules`. The compiler enforces all three; when planning cross-feature behavior, put it in the App layer or in a shared capability.
+**Features never call each other; only the App coordinates.** `ModuleContext` has only `provide`, `capability` and `makeChildBridge()`: no `resolve`. Features cannot import `ModuleBridge`. The App reaches features only through the generated, typed `Modules`. The package graph and the compiler enforce all three (features cannot import `ModuleBridge` because their `Package.swift` files do not depend on it; `ModuleContext` has no `resolve`; `Modules` is typed); when planning cross-feature behavior, put it in the App layer or in a shared capability.
 
 **The App opens `ModuleStream.shared` once** at launch (generated from `modules.yml`):
 
@@ -76,8 +76,8 @@ Given `{{FEATURE_REQUEST}}` and `{{PROJECT_STATUS}}`:
 
 ### Step 1: Analyze
 
-- What does this feature need to expose to other modules? -> Protocol
-- What other modules does it need? -> Dependencies on their Protocol targets
+- What does this feature need to expose to the App layer? -> Protocol
+- What does it need from other features? -> Nothing directly: the App layer coordinates; shared logic goes in a shared package or capability
 - Does it need shared infrastructure (network, database)? -> Shared package dependencies. Storing data locally -> depend on `DatabaseKit`, list the feature's `@Model` records, and plan `{{FeatureName}}Persistence.models` for the App layer
 - How big will this be? -> Estimate diff size
 
@@ -151,9 +151,12 @@ In `Sources/{{FeatureName}}Protocol/`:
 // {{FeatureName}}Providing.swift
 import Foundation
 
+// @MainActor: modules are @MainActor, and under Swift 6 a @MainActor class
+// cannot satisfy a nonisolated protocol's synchronous requirements.
+@MainActor
 public protocol {{FeatureName}}Providing {
     // Define the public interface
-    // Only methods/properties other modules need
+    // Only what the App layer needs
 }
 ```
 

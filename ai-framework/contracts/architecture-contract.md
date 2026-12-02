@@ -33,7 +33,7 @@ The Architecture AI produces a **structured plan** followed by **file changes**:
 - Shared logic to extract: [if this feature needs logic that another feature also needs, list shared feature packages to create or reuse]
 
 ### Protocols to Define
-- `{{FeatureName}}Providing`: [list of methods/properties]
+- `{{FeatureName}}Providing` (`@MainActor`): [list of methods/properties]
 
 ### Estimated Diff Size
 - Approximate total lines (all layers): N
@@ -67,7 +67,7 @@ The Architecture AI produces a **structured plan** followed by **file changes**:
 
 1. **Four-layer hierarchy**: App Package -> Feature Packages -> Shared Feature Packages -> Shared Packages. Never violate this.
 2. **Same-level packages CANNOT depend on each other.** Feature packages never import other feature packages. Shared feature packages never import other shared feature packages. Shared packages never import other shared packages. Dependencies flow strictly downward.
-3. **No cross-feature communication.** Features never call each other; only the App layer (coordinator, `@main` struct) orchestrates between features. The compiler enforces it: features depend on the `FeatureModuleKit` product and cannot import `ModuleBridge`, `ModuleContext` has no `resolve`, and the App reaches features through the generated, typed `Modules`.
+3. **No cross-feature communication.** Features never call each other; only the App layer (coordinator, `@main` struct) orchestrates between features. The package graph and the compiler enforce it: features depend on the `FeatureModuleKit` product and cannot import `ModuleBridge`, `ModuleContext` has no `resolve`, and the App reaches features through the generated, typed `Modules`.
 4. **Extraction rule.** If two features need the same functionality, extract it into a **shared feature package** (sits between features and shared infra packages). Shared feature packages contain reusable business logic (e.g., `PaymentKit`, `UserProfileKit`). Shared packages contain only infrastructure (`NetworkKit`, `DatabaseKit`, `ModuleBridge`).
 5. **Protocol/Implementation split**: every feature package and shared feature package has exactly two library targets (Protocol + Implementation) and one test target.
 6. **Feature packages depend ONLY on shared feature packages and shared packages** -- never on other feature packages.

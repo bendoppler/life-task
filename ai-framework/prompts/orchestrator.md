@@ -29,7 +29,7 @@ Secretary -> Architecture (first cycle only) -> Unit Test -> Code -> diff gate -
 
 The user provides a natural language feature request. Parse it to understand:
 - What the feature does
-- What it exposes to other modules
+- What it exposes to the App layer
 - What existing modules it depends on
 
 ### Step 2: Invoke Secretary AI

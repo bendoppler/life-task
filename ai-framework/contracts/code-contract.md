@@ -104,7 +104,7 @@ View -> Presentation -> Domain <- Data
 - `moduleDidConnect(context: ModuleContext)` -- Phase 2: all modules completed Phase 1. Look up shared capabilities via `context.capability(Protocol.self)`. Order-independent.
 - `sceneDidBecomeActive()`, `sceneDidBecomeInactive()`, `sceneDidEnterBackground()` -- scene phase callbacks, no parameter.
 - The App opens `ModuleStream.shared` once; that runs Phase 1 for ALL modules, then Phase 2 for ALL modules -- guarantees safe wiring. Features never call `bootstrap`.
-- `ModuleContext` has `provide`, `capability` and `makeChildBridge()` only: no `resolve`. **Features never call each other; only the App coordinates**, and the compiler enforces it (features cannot import `ModuleBridge`; the App uses the generated typed `Modules`).
+- `ModuleContext` has `provide`, `capability` and `makeChildBridge()` only: no `resolve`. **Features never call each other; only the App coordinates**, and the package graph and the compiler enforce it (features cannot import `ModuleBridge`; the App uses the generated typed `Modules`).
 - Sessions: a feature that cares conforms to `SessionModule` (`sessionWillBegin`, `sessionDidBegin`, `sessionWillEnd`, `sessionDidEnd`, `sessionDidAuthenticate`, `sessionDidDeauthenticate`, each with a `SessionIdentifier`). Only the App drives sessions, over the stream (HTTP-over-TCP: the stream is the connection, sessions run on it).
 - Child bridges: a feature with its own sub-modules calls `context.makeChildBridge()` in `moduleDidLoad` (once), registers the sub-modules and `resolve`s them after bootstrap (never inside `moduleDidConnect`). Sub-modules inherit capabilities but never the parent's features.
 
