@@ -14,7 +14,7 @@ let package = Package(
         .executableTarget(name: "generate-modules", dependencies: ["ModuleCodegenCore"]),
         .testTarget(
             name: "ModuleCodegenCoreTests",
-            dependencies: ["ModuleCodegenCore"],
+            dependencies: ["ModuleCodegenCore", "generate-modules"],
             resources: [.copy("Fixtures")]
         ),
     ]

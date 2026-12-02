@@ -13,6 +13,9 @@ public enum ManifestParser {
         static let listValue = "expected '[]' or a block list"
     }
 
+    /// Names the generated code cannot declare as a property or session case.
+    static let unusableNames: Set<String> = ["self", "Self", "rawValue", "init"]
+
     private static let moduleKeys = ["protocol", "module", "package", "protocolPackage"]
 
     private enum Section { case modules, sessions }
@@ -77,7 +80,6 @@ public enum ManifestParser {
             let body = content.drop { $0 == " " || $0 == "\t" }
             let indentText = content[..<body.startIndex]
             if indentText.contains("\t") { throw CodegenError(line: line, message: Message.tab) }
-            if body.isEmpty { continue }
             let indent = indentText.count
 
             switch indent {
@@ -95,7 +97,17 @@ public enum ManifestParser {
             }
         }
         try state.finishItem()
+        for key in ["modules", "sessions"] where !state.seenSections.contains(key) {
+            throw CodegenError(line: lastLineNumber(of: text), message: Message.missingKey(key))
+        }
         return Manifest(modules: state.modules, sessions: state.sessions)
+    }
+
+    /// 1-based number of the last line; a trailing newline does not start a new line, and an empty text is line 1.
+    private static func lastLineNumber(of text: String) -> Int {
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let endsWithNewline = lines.count > 1 && lines.last?.isEmpty == true
+        return endsWithNewline ? lines.count - 1 : lines.count
     }
 
     private static func parseTopLevel(_ body: String, line: Int, state: inout State) throws(CodegenError) {
@@ -129,6 +141,9 @@ public enum ManifestParser {
         case .sessions:
             let name = String(rest)
             try requireIdentifier(name, line: line)
+            guard !unusableNames.contains(name) else {
+                throw CodegenError(line: line, message: "'\(name)' cannot be used as a session name")
+            }
             guard state.sessionNames.insert(name).inserted else {
                 throw CodegenError(line: line, message: Message.duplicate("session", name))
             }

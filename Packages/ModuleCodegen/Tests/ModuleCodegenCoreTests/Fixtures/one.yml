@@ -1,0 +1,7 @@
+modules:
+  - protocol: VaultProviding
+    module: VaultModule
+    package: Vault
+    protocolPackage: VaultProtocol
+sessions:
+  - unlocked
