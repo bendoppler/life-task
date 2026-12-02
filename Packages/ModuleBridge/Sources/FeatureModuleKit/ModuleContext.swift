@@ -3,6 +3,7 @@
 public final class ModuleContext {
     // unowned: the store owns its contexts, so it always outlives them;
     // a strong reference here would be a retain cycle.
+    // A context must not outlive its bridge (using it afterwards traps).
     unowned let store: ModuleStore
     let owner: ObjectIdentifier
 
