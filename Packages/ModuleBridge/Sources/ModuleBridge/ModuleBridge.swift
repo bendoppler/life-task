@@ -11,14 +11,7 @@ public final class ModuleBridge {
         guard store.phase == .registering else {
             preconditionFailure("ModuleBridge: register after bootstrap: \(String(describing: type))")
         }
-        guard module as? P != nil else {
-            preconditionFailure("ModuleBridge: module does not conform to registered type: \(String(describing: type))")
-        }
-        let key = ObjectIdentifier(type)
-        guard !store.modules.contains(where: { $0.key == key }) else {
-            preconditionFailure("ModuleBridge: duplicate registration: \(String(describing: type))")
-        }
-        store.modules.append((key, module, ModuleContext(store: store, owner: key)))
+        store.register(type, module: module)
     }
 
     /// Offer an App-level capability. Allowed only before `bootstrap()`.
@@ -37,11 +30,9 @@ public final class ModuleBridge {
         guard store.phase == .registering else {
             preconditionFailure("ModuleBridge: bootstrap called twice: \(String(describing: ModuleBridge.self))")
         }
-        store.phase = .loading
+        // The whole tree finishes phase 1 before any module connects.
         TreeWalk.loadAll(store)
-        store.phase = .connecting
         TreeWalk.connectAll(store)
-        store.phase = .running
     }
 
     public func sceneDidBecomeActive() {

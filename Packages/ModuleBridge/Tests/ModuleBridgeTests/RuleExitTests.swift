@@ -23,6 +23,8 @@ final class SelfProvider: FeatureModule {
 
 @MainActor protocol Unimplemented {}
 
+@MainActor enum SavedContext { static var value: ModuleContext? }
+
 struct RuleExitTests {
     @Test("registering the same protocol twice exits")
     func duplicateRegister() async {
@@ -214,5 +216,164 @@ struct RuleExitTests {
                 bridge.deauthenticateSession()
             }
         }
+    }
+
+    @Test("makeChildBridge in moduleDidConnect exits")
+    func childBridgeInConnect() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let owner = TreeModule("A")
+                owner.onConnect = { _ = $0.makeChildBridge() }
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: owner)
+                bridge.bootstrap()
+            }
+        }
+    }
+
+    @Test("makeChildBridge twice by the same module exits")
+    func childBridgeTwice() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let owner = TreeModule("A")
+                owner.onLoad = { context in
+                    _ = context.makeChildBridge()
+                    _ = context.makeChildBridge()
+                }
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: owner)
+                bridge.bootstrap()
+            }
+        }
+    }
+
+    @Test("registering on a child after its phase 1 exits")
+    func childRegisterLate() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let owner = TreeModule("A", subs: [TreeModule("A1")])
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: owner)
+                bridge.bootstrap()
+                owner.child?.register(SecondSub.self, module: TreeModule("A2"))
+            }
+        }
+    }
+
+    @Test("child resolve before its phase 2 is done exits")
+    func childResolveEarly() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let owner = TreeModule("A", subs: [TreeModule("A1")])
+                owner.onConnect = { [unowned owner] _ in _ = owner.child?.resolve(FirstSub.self) }
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: owner)
+                bridge.bootstrap()
+            }
+        }
+    }
+
+    @Test("child resolve of an unregistered protocol exits")
+    func childResolveUnregistered() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let owner = TreeModule("A", subs: [TreeModule("A1")])
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: owner)
+                bridge.bootstrap()
+                _ = owner.child?.resolve(SecondSub.self)
+            }
+        }
+    }
+
+    @Test("providing a ChildModuleBridge as a capability exits")
+    func provideChildBridge() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let owner = TreeModule("A")
+                owner.onLoad = { context in
+                    context.provide(AnyObject.self, instance: context.makeChildBridge())
+                }
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: owner)
+                bridge.bootstrap()
+            }
+        }
+    }
+
+    @Test("a sibling providing another module's sub-module as a capability exits")
+    func provideSubModule() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let sub = TreeModule("A1")
+                let sibling = TreeModule("B")
+                sibling.onLoad = { $0.provide(AnyObject.self, instance: sub) }
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: TreeModule("A", subs: [sub]))
+                bridge.register(BetaProviding.self, module: sibling)
+                bridge.bootstrap()
+            }
+        }
+    }
+
+    @Test("registering a sub-module already provided as a capability exits")
+    func registerProvidedSubModule() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let sub = TreeModule("A1")
+                let owner = TreeModule("A", subs: [sub])
+                owner.onLoad = { $0.provide(AnyObject.self, instance: sub) }
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: owner)
+                bridge.bootstrap()
+            }
+        }
+    }
+
+    @Test("a sub-module providing under a feature protocol registered at the root exits")
+    func subModuleProvidesRootKey() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let sub = TreeModule("A1")
+                sub.onLoad = { $0.provide(BetaProviding.self, instance: TreeModule("X")) }
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: TreeModule("A", subs: [sub]))
+                bridge.register(BetaProviding.self, module: TreeModule("B"))
+                bridge.bootstrap()
+            }
+        }
+    }
+
+    @Test("the parent does not see capabilities provided inside a child")
+    func parentBlindToChild() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let sub = TreeModule("A1")
+                sub.onLoad = { $0.provide(Settings.self, instance: Settings(theme: "child")) }
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: TreeModule("A", subs: [sub]))
+                bridge.bootstrap()
+                _ = bridge.capability(Settings.self)
+            }
+        }
+    }
+
+    @Test("a child lookup after its parent bridge is released exits")
+    func parentReleased() async {
+        let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+            await MainActor.run {
+                let sub = TreeModule("A1")
+                sub.onLoad = { SavedContext.value = $0 }
+                let owner = TreeModule("A", subs: [sub])
+                var bridge: ModuleBridge? = ModuleBridge()
+                bridge?.provide(Settings.self, instance: Settings(theme: "app"))
+                bridge?.register(AlphaProviding.self, module: owner)
+                bridge?.bootstrap()
+                bridge = nil
+                withExtendedLifetime(owner) { _ = SavedContext.value?.capability(Settings.self) }
+            }
+        }
+        let stderr = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
+        #expect(stderr.contains("parent bridge released"))
     }
 }

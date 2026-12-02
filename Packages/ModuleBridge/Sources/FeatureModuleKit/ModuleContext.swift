@@ -27,4 +27,18 @@ public final class ModuleContext {
         }
         return store.lookupCapability(type)
     }
+
+    /// Only in `moduleDidLoad`, at most once per module. The calling module owns the child.
+    public func makeChildBridge() -> ChildModuleBridge {
+        let name = String(describing: ChildModuleBridge.self)
+        guard store.phase == .loading else {
+            preconditionFailure("ModuleBridge: makeChildBridge outside moduleDidLoad: \(name)")
+        }
+        guard !store.children.contains(where: { $0.owner == owner }) else {
+            preconditionFailure("ModuleBridge: makeChildBridge called twice by one module: \(name)")
+        }
+        let child = ModuleStore(parent: store)
+        store.children.append((owner, child))
+        return ChildModuleBridge(store: child)
+    }
 }
