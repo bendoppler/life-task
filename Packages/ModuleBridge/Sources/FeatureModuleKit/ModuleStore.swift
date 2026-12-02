@@ -10,6 +10,8 @@ package final class ModuleStore {
     package var children: [(owner: ObjectIdentifier, store: ModuleStore)] = []
     package var phase: Phase = .registering
     package var capabilities: [ObjectIdentifier: Any] = [:]
+    /// The active session. Only the root store's value is used.
+    package var session: SessionIdentifier?
 
     package init(parent: ModuleStore? = nil) {
         self.parent = parent

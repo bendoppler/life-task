@@ -161,4 +161,58 @@ struct RuleExitTests {
             }
         }
     }
+
+    @Test("a session call before bootstrap exits")
+    func sessionBeforeBootstrap() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                ModuleBridge().beginSession(TestSession.unlocked)
+            }
+        }
+    }
+
+    @Test("beginSession while a session is active exits")
+    func beginWhileActive() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bridge = ModuleBridge()
+                bridge.bootstrap()
+                bridge.beginSession(TestSession.unlocked)
+                bridge.beginSession(TestSession.onboarding)
+            }
+        }
+    }
+
+    @Test("endSession with no active session exits")
+    func endWithoutSession() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bridge = ModuleBridge()
+                bridge.bootstrap()
+                bridge.endSession()
+            }
+        }
+    }
+
+    @Test("authenticateSession with no active session exits")
+    func authenticateWithoutSession() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bridge = ModuleBridge()
+                bridge.bootstrap()
+                bridge.authenticateSession()
+            }
+        }
+    }
+
+    @Test("deauthenticateSession with no active session exits")
+    func deauthenticateWithoutSession() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bridge = ModuleBridge()
+                bridge.bootstrap()
+                bridge.deauthenticateSession()
+            }
+        }
+    }
 }
