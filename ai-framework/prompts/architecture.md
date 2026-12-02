@@ -24,20 +24,41 @@ App Package (top) -> Feature Packages -> Shared Feature Packages -> Shared Packa
 
 ### ModuleBridge Integration
 
-Every feature module:
-1. Has a `{{Feature}}Module` class conforming to `FeatureModule` protocol
-2. Implements the feature's Protocol (e.g., `AuthenticationProviding`)
-3. Is registered in `modules.yml`
-4. Gets two-phase initialization + three scene-phase callbacks:
-   - `moduleDidLoad(bridge:)` -- Phase 1: create internal instances. If this module provides shared capabilities, call `bridge.provide(Protocol.self, instance:)` here.
-   - `moduleDidConnect(bridge:)` -- Phase 2: ALL modules have completed `moduleDidLoad`. Resolve shared capabilities via `bridge.capability(Protocol.self)` here. Order-independent.
-   - `didBecomeActive(bridge:)`, `didBecomeInactive(bridge:)`, `didEnterBackground(bridge:)` -- scene phase callbacks
+`Packages/ModuleBridge` has two products:
+- `FeatureModuleKit` -- what a feature imports: `FeatureModule`, `ModuleContext`, `ChildModuleBridge`, `SessionModule`. Feature implementation targets depend on this.
+- `ModuleBridge` -- the host-side registry and bootstrap. **Only the App depends on it.** Protocol targets depend on nothing.
 
-ModuleBridge has two registration systems:
-- `register`/`resolve` -- for feature modules (keyed by feature protocol type)
-- `provide`/`capability` -- for shared capabilities (keyed by shared feature protocol type, used for cross-module wiring without cross-feature imports)
+Every feature module:
+1. Has a `{{Feature}}Module` class conforming to `FeatureModule` (import `FeatureModuleKit`), with a required `init()`
+2. Implements the feature's Protocol (e.g., `AuthenticationProviding`)
+3. Is listed in `modules.yml`
+4. Gets two-phase initialization + three scene-phase callbacks:
+   - `moduleDidLoad(context: ModuleContext)` -- Phase 1: create internal instances. If this module provides shared capabilities, call `context.provide(Protocol.self, instance:)` here.
+   - `moduleDidConnect(context: ModuleContext)` -- Phase 2: ALL modules have completed `moduleDidLoad`. Look up shared capabilities via `context.capability(Protocol.self)` here. Order-independent.
+   - `sceneDidBecomeActive()`, `sceneDidBecomeInactive()`, `sceneDidEnterBackground()` -- scene phase callbacks, no parameter
+5. May also conform to `SessionModule` to hear session events (see Sessions)
+
+**Features never call each other; only the App coordinates.** `ModuleContext` has only `provide`, `capability` and `makeChildBridge()`: no `resolve`. Features cannot import `ModuleBridge`. The App reaches features only through the generated, typed `Modules`. The compiler enforces all three; when planning cross-feature behavior, put it in the App layer or in a shared capability.
+
+**The App opens `ModuleStream.shared` once** at launch (generated from `modules.yml`):
+
+```swift
+ModuleStream.shared.open { deps in
+    deps.provide((any DatabaseProviding).self, instance: database)   // App-level dependencies
+}                                                    // registers every module and bootstraps
+ModuleStream.shared.modules.vault                    // typed access
+ModuleStream.shared.scenePhaseChanged(to: phase)     // from .onChange(of: scenePhase)
+```
+
+The App never registers or resolves modules, and never names sessions by hand.
+
+**Sessions** follow the HTTP-over-TCP model: the stream is the TCP connection, opened once and open for the app's life; sessions are the HTTP sessions run on it, one at a time. Only the App drives them: `ModuleStream.shared.beginSession(.unlocked)`, `endSession()`, `authenticateSession()`, `deauthenticateSession()`. Session names come from the generated `AppSession` enum, so a typo fails to compile. A feature that reports login state (e.g. an auth feature) exposes it through its feature protocol, and the App calls the session API.
+
+**Child bridges**: use one only when a feature owns its own tree of sub-modules (`context.makeChildBridge()` in `moduleDidLoad`). Sub-modules inherit capabilities from above but never the parent's features; the child bridge is not covered by `modules.yml`.
 
 ### modules.yml Format
+
+Both keys are required (use `[]` for an empty list). Each module class needs a public `init()`.
 
 ```yaml
 modules:
@@ -45,6 +66,8 @@ modules:
     module: {{ModuleClassName}}
     package: {{ImplementationTargetName}}
     protocolPackage: {{ProtocolTargetName}}
+sessions:
+  - {{sessionName}}      # becomes a case of the generated AppSession
 ```
 
 ## Instructions
@@ -94,22 +117,20 @@ let package = Package(
         .library(name: "{{FeatureName}}", targets: ["{{FeatureName}}"]),
     ],
     dependencies: [
-        .package(path: "../ModuleBridge"),
+        .package(path: "../ModuleBridge"),   // provides the FeatureModuleKit product
         // .package(path: "../DatabaseKit"),   // if the feature stores data
         // Add other protocol package dependencies here
     ],
     targets: [
         .target(
             name: "{{FeatureName}}Protocol",
-            dependencies: [
-                .product(name: "ModuleBridge", package: "ModuleBridge"),
-            ]
+            dependencies: []   // protocols depend on nothing
         ),
         .target(
             name: "{{FeatureName}}",
             dependencies: [
                 "{{FeatureName}}Protocol",
-                .product(name: "ModuleBridge", package: "ModuleBridge"),
+                .product(name: "FeatureModuleKit", package: "ModuleBridge"),   // never the ModuleBridge product
                 // .product(name: "DatabaseKit", package: "DatabaseKit"),   // if the feature stores data
                 // Shared feature packages and shared packages only -- NEVER other feature packages
             ]
@@ -142,7 +163,7 @@ In `Sources/{{FeatureName}}/`:
 
 ```swift
 // {{FeatureName}}Module.swift (placeholder)
-import ModuleBridge
+import FeatureModuleKit
 import {{FeatureName}}Protocol
 
 // Implementation will be written by Code AI

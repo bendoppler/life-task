@@ -75,7 +75,7 @@ The architecture plan determines the entire feature structure. The developer mus
 
 If rejected, the developer revises the feature request and re-runs.
 
-**Run codegen**: Execute `swift scripts/generate-modules.swift` to regenerate `ModuleRegistration.generated.swift`
+**Run codegen**: After editing `modules.yml` (both `modules:` and `sessions:` keys are required), run `swift run --package-path Packages/ModuleCodegen generate-modules modules.yml <output path>` to regenerate `ModuleRegistration.generated.swift`
 
 **Check diff gate**: If >= 500 lines, commit + PR + restart. Otherwise continue to Cycle 1.
 
