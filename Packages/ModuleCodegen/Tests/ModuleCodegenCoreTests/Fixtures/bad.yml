@@ -1,0 +1,5 @@
+modules:
+  - protocol: A
+    module: B
+    package: C
+sessions: []

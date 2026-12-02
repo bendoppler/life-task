@@ -1,0 +1,13 @@
+# two modules sharing one protocol package
+modules:
+  - protocol: VaultProviding
+    module: VaultModule
+    package: Vault
+    protocolPackage: VaultProtocol
+  - protocol: NotesProviding
+    module: NotesModule
+    package: Notes
+    protocolPackage: VaultProtocol
+sessions:
+  - unlocked
+  - default
