@@ -1,0 +1,15 @@
+# Full manifest
+modules:
+  - protocol: VaultProviding
+    module: VaultModule
+    package: VaultFeature
+    protocolPackage: VaultAPI
+
+  - module: NotesModule   # key order is free
+    protocol: NotesProviding
+    protocolPackage: NotesAPI
+    package: NotesFeature
+
+sessions:
+  - AppSession
+  - GuestSession
