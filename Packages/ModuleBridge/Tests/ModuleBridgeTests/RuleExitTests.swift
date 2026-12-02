@@ -376,4 +376,43 @@ struct RuleExitTests {
         let stderr = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
         #expect(stderr.contains("parent bridge released"))
     }
+
+    @Test("opening a stream twice exits")
+    func openTwice() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let engine = ModuleStreamEngine<Void, TestSession> { _ in }
+                engine.open()
+                engine.open()
+            }
+        }
+    }
+
+    @Test("reading modules before open exits")
+    func modulesBeforeOpen() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let engine = ModuleStreamEngine<Int, TestSession> { _ in 1 }
+                _ = engine.modules
+            }
+        }
+    }
+
+    @Test("beginSession before open exits")
+    func engineBeginBeforeOpen() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                ModuleStreamEngine<Void, TestSession> { _ in }.beginSession(.unlocked)
+            }
+        }
+    }
+
+    @Test("a scene call before open exits")
+    func engineSceneBeforeOpen() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                ModuleStreamEngine<Void, TestSession> { _ in }.sceneDidBecomeActive()
+            }
+        }
+    }
 }
