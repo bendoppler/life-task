@@ -1,0 +1,11 @@
+modules:
+  - protocol: AlphaProviding
+    module: AlphaModule
+    package: Alpha
+    protocolPackage: AlphaProtocol
+  - protocol: BetaProviding
+    module: BetaModule
+    package: Beta
+    protocolPackage: BetaProtocol
+sessions:
+  - unlocked
