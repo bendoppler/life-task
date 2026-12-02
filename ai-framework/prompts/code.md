@@ -355,12 +355,14 @@ public func moduleDidLoad(context: ModuleContext) {
     self.child = child
 }
 
-public func moduleDidConnect(context: ModuleContext) {
-    let sub = child?.resolve((any {{SubFeature}}Providing).self)   // only the owner resolves, only after phase 2
+// Resolve lazily, on first use or in a later callback. Never in moduleDidConnect:
+// a child is running only after the whole bootstrap, not after the owner's moduleDidConnect.
+public func sceneDidBecomeActive() {
+    let sub = child?.resolve((any {{SubFeature}}Providing).self)   // only the owner resolves, only after bootstrap
 }
 ```
 
-- Keep the `ChildModuleBridge` in a property of the module; it is the only way to `resolve` the sub-modules.
+- Keep the `ChildModuleBridge` in a property of the module; it is the only way to `resolve` the sub-modules, and `resolve` works only after the whole `bootstrap()` has finished.
 - Sub-modules inherit capabilities from above (their `context.capability` looks in the child, then the parent, up to the App) but never the parent's features. Capabilities a child provides stay in that child.
 - Registering sub-modules is done by hand here; `modules.yml` and the generator cover only the App's top-level modules.
 
