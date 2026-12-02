@@ -381,9 +381,18 @@ struct RuleExitTests {
     func openTwice() async {
         await #expect(processExitsWith: .failure) {
             await MainActor.run {
-                let engine = ModuleStreamEngine<Void, TestSession> { _ in }
+                let engine = ModuleStreamEngine<Void, TestSession> { $0.bootstrap() }
                 engine.open()
                 engine.open()
+            }
+        }
+    }
+
+    @Test("a bootstrap closure that never bootstraps the bridge exits")
+    func closureSkipsBootstrap() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                ModuleStreamEngine<Void, TestSession> { _ in }.open()
             }
         }
     }
@@ -392,7 +401,7 @@ struct RuleExitTests {
     func modulesBeforeOpen() async {
         await #expect(processExitsWith: .failure) {
             await MainActor.run {
-                let engine = ModuleStreamEngine<Int, TestSession> { _ in 1 }
+                let engine = ModuleStreamEngine<Int, TestSession> { $0.bootstrap(); return 1 }
                 _ = engine.modules
             }
         }
@@ -402,7 +411,7 @@ struct RuleExitTests {
     func engineBeginBeforeOpen() async {
         await #expect(processExitsWith: .failure) {
             await MainActor.run {
-                ModuleStreamEngine<Void, TestSession> { _ in }.beginSession(.unlocked)
+                ModuleStreamEngine<Void, TestSession> { $0.bootstrap() }.beginSession(.unlocked)
             }
         }
     }
@@ -411,7 +420,7 @@ struct RuleExitTests {
     func engineSceneBeforeOpen() async {
         await #expect(processExitsWith: .failure) {
             await MainActor.run {
-                ModuleStreamEngine<Void, TestSession> { _ in }.sceneDidBecomeActive()
+                ModuleStreamEngine<Void, TestSession> { $0.bootstrap() }.sceneDidBecomeActive()
             }
         }
     }

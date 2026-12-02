@@ -9,6 +9,7 @@ struct StreamEngineTests {
         ThemeReader.theme = nil
         let engine = ModuleStreamEngine<Int, TestSession> { bridge in
             bridge.register(ThemeReading.self, module: ThemeReader())
+            bridge.bootstrap()
             return 1
         }
         engine.open { $0.provide(Settings.self, instance: Settings(theme: "light")) }
@@ -17,7 +18,10 @@ struct StreamEngineTests {
 
     @Test("modules is the value the bootstrap closure returned")
     func modulesValue() {
-        let engine = ModuleStreamEngine<String, TestSession> { _ in "built" }
+        let engine = ModuleStreamEngine<String, TestSession> { bridge in
+            bridge.bootstrap()
+            return "built"
+        }
         engine.open()
         #expect(engine.modules == "built")
     }
@@ -27,6 +31,7 @@ struct StreamEngineTests {
         let log = CallLog()
         let engine = ModuleStreamEngine<Void, TestSession> { bridge in
             bridge.register(SessionAProviding.self, module: SpySessionModule(name: "A", log: log))
+            bridge.bootstrap()
         }
         engine.open()
         engine.beginSession(.unlocked)
@@ -51,6 +56,7 @@ struct StreamEngineTests {
         let log = CallLog()
         let engine = ModuleStreamEngine<Void, TestSession> { bridge in
             bridge.register(AlphaProviding.self, module: SpyModule(name: "P", log: log))
+            bridge.bootstrap()
         }
         engine.open()
         log.entries = []

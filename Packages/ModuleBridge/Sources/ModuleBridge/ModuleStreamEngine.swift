@@ -12,7 +12,7 @@ public final class ModuleStreamEngine<Modules, Session: SessionName> {
         self.bootstrap = bootstrap
     }
 
-    /// Provides the App's dependencies, builds the modules, then bootstraps the bridge.
+    /// Provides the App's dependencies, then runs the bootstrap closure, which must call `bridge.bootstrap()`.
     public func open(_ setUp: (DependencyProvider) -> Void = { _ in }) {
         guard !isOpen else {
             preconditionFailure("ModuleBridge: open called twice: \(String(describing: Self.self))")
@@ -20,7 +20,9 @@ public final class ModuleStreamEngine<Modules, Session: SessionName> {
         isOpen = true
         setUp(DependencyProvider(bridge: bridge))
         built = bootstrap(bridge)
-        bridge.bootstrap()
+        guard bridge.isRunning else {
+            preconditionFailure("ModuleBridge: bootstrap closure did not call bridge.bootstrap(): \(String(describing: Modules.self))")
+        }
     }
 
     public var modules: Modules {

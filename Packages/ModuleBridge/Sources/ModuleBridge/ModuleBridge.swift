@@ -26,6 +26,8 @@ public final class ModuleBridge {
         store.lookupCapability(type)
     }
 
+    package var isRunning: Bool { store.phase == .running }
+
     public func bootstrap() {
         guard store.phase == .registering else {
             preconditionFailure("ModuleBridge: bootstrap called twice: \(String(describing: ModuleBridge.self))")
