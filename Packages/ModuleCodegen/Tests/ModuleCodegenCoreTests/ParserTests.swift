@@ -76,4 +76,38 @@ import Testing
         expectError("modules:\n" + item() + item(module: "Other"), line: 6, "duplicate protocol 'VaultProviding'")
         expectError("sessions:\n  - A\n  - A\n", line: 3, "duplicate session 'A'")
     }
+
+    @Test func missingTopLevelKeys() {
+        expectError("", line: 1, "missing key 'modules'")
+        expectError("sessions: []\n", line: 1, "missing key 'modules'")
+        expectError("modules: []\n", line: 1, "missing key 'sessions'")
+        expectError("modules: []\n\n# end\n", line: 3, "missing key 'sessions'")
+        expectError("# only a comment\n", line: 1, "missing key 'modules'")
+    }
+
+    @Test func duplicateKeyInItem() {
+        expectError("modules:\n" + item() + "    module: Again\n", line: 6, "duplicate key 'module'")
+        expectError("modules: []\nmodules: []\n", line: 2, "duplicate key 'modules'")
+    }
+
+    @Test func unexpectedIndentation() {
+        expectError("modules: []\n   x: 1\n", line: 2, "unexpected indentation")
+        expectError("modules: []\n  - protocol: A\n", line: 2, "unexpected indentation")
+        expectError("modules:\n    protocol: A\n", line: 2, "unexpected indentation")
+    }
+
+    @Test func expectedKeyValue() {
+        expectError("modules\n", line: 1, "expected 'key: value'")
+        expectError("modules:\n  - protocol\n", line: 2, "expected 'key: value'")
+    }
+
+    @Test func expectedListValue() {
+        expectError("modules: nope\n", line: 1, "expected '[]' or a block list")
+    }
+
+    @Test func inlineCommentAfterItemValue() throws {
+        let text = "modules:\n" + item(module: "VaultModule # note") + "sessions: []\n"
+        let manifest = try ManifestParser.parse(text)
+        #expect(manifest.modules.first?.module == "VaultModule")
+    }
 }
