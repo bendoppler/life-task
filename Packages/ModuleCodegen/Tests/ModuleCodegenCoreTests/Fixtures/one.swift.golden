@@ -21,10 +21,10 @@ struct Modules {
 enum ModuleRegistration {
     /// Registers every module, runs bridge.bootstrap(), then returns typed access.
     /// The App provides its own capabilities on the bridge before calling this.
-    static func bootstrap(_ bridge: ModuleBridge) -> Modules {
+    static func bootstrap(_ moduleBridge: ModuleBridge) -> Modules {
         let vault = VaultModule()
-        bridge.register((any VaultProviding).self, module: vault)
-        bridge.bootstrap()
+        moduleBridge.register((any VaultProviding).self, module: vault)
+        moduleBridge.bootstrap()
         return Modules(vault: vault)
     }
 }

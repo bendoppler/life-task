@@ -1,0 +1,6 @@
+modules:
+  - protocol: BridgeProviding
+    module: BridgeModule
+    package: Bridge
+    protocolPackage: BridgeProtocol
+sessions: []

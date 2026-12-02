@@ -15,6 +15,7 @@ import Testing
 
     @Test func oneModule() throws { try expectGolden("one") }
     @Test func twoModulesShareOneProtocolPackageImport() throws { try expectGolden("two") }
+    @Test func moduleDerivingBridgeCannotShadowTheParameter() throws { try expectGolden("bridge") }
     @Test func emptyManifest() throws { try expectGolden("empty") }
 
     @Test func duplicateDerivedNameThrowsAtSecondEntry() throws {
@@ -39,5 +40,14 @@ import Testing
         #expect(out.contains("let `default`: any P"))
         #expect(out.contains("let `default` = DefaultModule()"))
         #expect(out.contains("Modules(`default`: `default`)"))
+    }
+
+    @Test func reservedPropertyNamesThrow() throws {
+        for module in ["ModuleBridgeModule", "vault"] {
+            let manifest = Manifest(
+                modules: [ModuleEntry(protocolName: "P", module: module, package: "A", protocolPackage: "B", line: 4)],
+                sessions: [])
+            #expect(throws: CodegenError.self) { try Renderer.render(manifest) }
+        }
     }
 }
