@@ -99,10 +99,14 @@ View -> Presentation -> Domain <- Data
 
 ### Two-Phase Module Lifecycle
 
-- `moduleDidLoad(bridge:)` -- Phase 1: create internal instances. If providing shared capabilities, call `bridge.provide(Protocol.self, instance:)`.
-- `moduleDidConnect(bridge:)` -- Phase 2: all modules completed Phase 1. Resolve shared capabilities via `bridge.capability(Protocol.self)`. Order-independent.
-- `didBecomeActive`, `didBecomeInactive`, `didEnterBackground` -- scene phase callbacks.
-- `bridge.bootstrap()` runs Phase 1 for ALL modules, then Phase 2 for ALL modules -- guarantees safe wiring.
+- A module imports `FeatureModuleKit` (never `ModuleBridge`), conforms to `FeatureModule`, and declares a public `init()`.
+- `moduleDidLoad(context: ModuleContext)` -- Phase 1: create internal instances. If providing shared capabilities, call `context.provide(Protocol.self, instance:)`.
+- `moduleDidConnect(context: ModuleContext)` -- Phase 2: all modules completed Phase 1. Look up shared capabilities via `context.capability(Protocol.self)`. Order-independent.
+- `sceneDidBecomeActive()`, `sceneDidBecomeInactive()`, `sceneDidEnterBackground()` -- scene phase callbacks, no parameter.
+- The App opens `ModuleStream.shared` once; that runs Phase 1 for ALL modules, then Phase 2 for ALL modules -- guarantees safe wiring. Features never call `bootstrap`.
+- `ModuleContext` has `provide`, `capability` and `makeChildBridge()` only: no `resolve`. **Features never call each other; only the App coordinates**, and the package graph and the compiler enforce it (features cannot import `ModuleBridge`; the App uses the generated typed `Modules`).
+- Sessions: a feature that cares conforms to `SessionModule` (`sessionWillBegin`, `sessionDidBegin`, `sessionWillEnd`, `sessionDidEnd`, `sessionDidAuthenticate`, `sessionDidDeauthenticate`, each with a `SessionIdentifier`). Only the App drives sessions, over the stream (HTTP-over-TCP: the stream is the connection, sessions run on it).
+- Child bridges: a feature with its own sub-modules calls `context.makeChildBridge()` in `moduleDidLoad` (once), registers the sub-modules and `resolve`s them after bootstrap (never inside `moduleDidConnect`). Sub-modules inherit capabilities but never the parent's features.
 
 ## Behavior Rules
 

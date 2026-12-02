@@ -119,13 +119,13 @@ Generated: {{TIMESTAMP}}
 ## Packages
 
 ### ModuleBridge (`Packages/ModuleBridge/`)
-- **Targets**: ModuleBridge (library), ModuleBridgeTests (test)
+- **Targets**: FeatureModuleKit (library), ModuleBridge (library, depends on FeatureModuleKit), ModuleBridgeTests (test)
 - **Dependencies**: none
 - **Platform**: iOS 18+, macOS 15+
 
 ### {{FeatureName}} (`Packages/{{FeatureName}}/`)
 - **Targets**: {{FeatureName}}Protocol (library), {{FeatureName}} (library), {{FeatureName}}Tests (test)
-- **Dependencies**: ModuleBridge, [other Protocol targets]
+- **Dependencies**: FeatureModuleKit (from the ModuleBridge package), [other Protocol targets]
 - **Platform**: iOS 18+, macOS 15+
 
 ## Protocols
@@ -139,7 +139,8 @@ Generated: {{TIMESTAMP}}
 ### ModuleBridge
 | File | Type | Purpose |
 |------|------|---------|
-| `ModuleBridge.swift` | class | `@MainActor` container with generic register/resolve |
+| `ModuleBridge.swift` | class | `@MainActor` App-side bridge: register (via generated code), provide/capability, bootstrap, sessions, scene forwarding; no resolve |
+| `FeatureModule.swift`, `ModuleContext.swift` | protocol, class | what features import (`FeatureModuleKit`): lifecycle callbacks, `provide`/`capability`/`makeChildBridge` |
 
 ### {{FeatureName}}
 | File | Type | Purpose |

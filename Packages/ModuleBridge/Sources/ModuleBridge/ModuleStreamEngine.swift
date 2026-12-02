@@ -27,7 +27,10 @@ public final class ModuleStreamEngine<Modules, Session: SessionName> {
 
     public var modules: Modules {
         requireOpen("modules")
-        return built!
+        guard let built else {
+            preconditionFailure("ModuleBridge: modules read before bootstrap finished: \(String(describing: Modules.self))")
+        }
+        return built
     }
 
     /// Nil during "did end" events: the session has already ended by then.

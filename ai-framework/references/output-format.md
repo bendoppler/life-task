@@ -8,6 +8,7 @@ Output code in fenced blocks with a language and relative file path:
 
 ````
 ```swift:Packages/TaskList/Sources/TaskListProtocol/TaskListProviding.swift
+@MainActor
 public protocol TaskListProviding {
     func allTasks() async throws -> [TaskItem]
 }

@@ -407,6 +407,22 @@ struct RuleExitTests {
         }
     }
 
+    @Test("reading modules inside the bootstrap closure exits")
+    func modulesDuringBootstrap() async {
+        let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+            await MainActor.run {
+                var engine: ModuleStreamEngine<Int, TestSession>?
+                engine = ModuleStreamEngine<Int, TestSession> { bridge in
+                    bridge.bootstrap()
+                    return engine?.modules ?? 0
+                }
+                engine?.open()
+            }
+        }
+        let stderr = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
+        #expect(stderr.contains("modules read before bootstrap finished: Int"))
+    }
+
     @Test("beginSession before open exits")
     func engineBeginBeforeOpen() async {
         await #expect(processExitsWith: .failure) {

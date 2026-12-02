@@ -71,6 +71,19 @@ import Testing
         expectError("sessions:\n  - 9Lives\n", line: 2, "'9Lives' is not a Swift identifier")
     }
 
+    @Test func lonelyUnderscoreIsRejected() {
+        expectError("modules:\n" + item(proto: "_"), line: 2, "'_' is not a Swift identifier")
+        expectError("modules:\n" + item(pkg: "_"), line: 4, "'_' is not a Swift identifier")
+        expectError("sessions:\n  - _\n", line: 2, "'_' is not a Swift identifier")
+    }
+
+    @Test func generatedTypeNamesAreRejected() {
+        for name in ["Modules", "ModuleStream", "ModuleRegistration", "AppSession", "ModuleBridge"] {
+            expectError("modules:\n" + item(proto: name), line: 2, "'\(name)' collides with a generated type")
+            expectError("modules:\n" + item(module: name), line: 3, "'\(name)' collides with a generated type")
+        }
+    }
+
     @Test func duplicates() {
         expectError("modules:\n" + item() + item(proto: "Other"), line: 7, "duplicate module 'VaultModule'")
         expectError("modules:\n" + item() + item(module: "Other"), line: 6, "duplicate protocol 'VaultProviding'")

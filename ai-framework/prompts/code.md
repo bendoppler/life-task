@@ -308,28 +308,63 @@ Rules:
 
 ```swift
 // {{FeatureName}}Module.swift
-import ModuleBridge
+import FeatureModuleKit
 import {{FeatureName}}Protocol
 
 @MainActor
 public final class {{FeatureName}}Module: FeatureModule, {{FeatureName}}Providing {
 
+    // `init()` is required: the generated code creates every module with `{{FeatureName}}Module()`.
+    public init() {}
+
     // MARK: - Phase 1: Internal setup
-    public func moduleDidLoad(bridge: ModuleBridge) {
-        // Create internal instances (repositories, use cases, etc.)
+    public func moduleDidLoad(context: ModuleContext) {
+        // Create internal instances (repositories, use cases, etc.).
+        // To share a capability: context.provide(Some.self, instance: ...)
     }
 
     // MARK: - Phase 2: Cross-module wiring
-    public func moduleDidConnect(bridge: ModuleBridge) {
-        // All modules have completed moduleDidLoad -- safe to resolve
+    public func moduleDidConnect(context: ModuleContext) {
+        // All modules have completed moduleDidLoad -- safe to look up capabilities:
+        // context.capability(Some.self)
     }
 
-    // MARK: - Scene phase callbacks
-    public func didBecomeActive(bridge: ModuleBridge) { }
-    public func didBecomeInactive(bridge: ModuleBridge) { }
-    public func didEnterBackground(bridge: ModuleBridge) { }
+    // MARK: - Scene phase callbacks (no parameter)
+    public func sceneDidBecomeActive() { }
+    public func sceneDidBecomeInactive() { }
+    public func sceneDidEnterBackground() { }
 }
 ```
+
+Rules:
+- Import `FeatureModuleKit`, never `ModuleBridge`. Only the App layer depends on the `ModuleBridge` product.
+- **Features never call each other; only the App coordinates.** `ModuleContext` has no `resolve`, so a feature cannot reach another feature. The package graph and the compiler enforce this: a feature cannot even import `ModuleBridge`, and the App reaches features only through the generated, typed `Modules`. Cross-feature wiring goes through the App, or through a shared capability.
+- All callbacks have empty defaults; implement only what the feature needs.
+- Opt in to session events by also conforming to `SessionModule` (six `session...` callbacks: `sessionWillBegin`, `sessionDidBegin`, `sessionWillEnd`, `sessionDidEnd`, `sessionDidAuthenticate`, `sessionDidDeauthenticate`, each taking a `SessionIdentifier`). A feature never begins or ends a session; it reports its state to the App (for example through an `AsyncStream` on its feature protocol) and the App drives the session.
+
+#### A feature with its own sub-modules (child bridge)
+
+Use a child bridge only when one feature is big enough to own a small tree of sub-modules that nothing else should see.
+
+```swift
+private var child: ChildModuleBridge?
+
+public func moduleDidLoad(context: ModuleContext) {
+    let child = context.makeChildBridge()          // only in moduleDidLoad, once per module
+    child.register((any {{SubFeature}}Providing).self, module: {{SubFeature}}Module())
+    self.child = child
+}
+
+// Resolve lazily, on first use or in a later callback. Never in moduleDidConnect:
+// a child is running only after the whole bootstrap, not after the owner's moduleDidConnect.
+public func sceneDidBecomeActive() {
+    let sub = child?.resolve((any {{SubFeature}}Providing).self)   // only the owner resolves, only after bootstrap
+}
+```
+
+- Keep the `ChildModuleBridge` in a property of the module; it is the only way to `resolve` the sub-modules, and `resolve` works only after the whole `bootstrap()` has finished.
+- Sub-modules inherit capabilities from above (their `context.capability` looks in the child, then the parent, up to the App) but never the parent's features. Capabilities a child provides stay in that child.
+- Registering sub-modules is done by hand here; `modules.yml` and the generator cover only the App's top-level modules.
 
 #### Features that persist data
 
@@ -344,21 +379,23 @@ public enum {{FeatureName}}Persistence {
     public static let models: [any PersistentModel.Type] = [{{Entity}}Record.self]
 }
 
-// In {{FeatureName}}Module.moduleDidConnect(bridge:) -- Phase 2
-let database = bridge.capability((any DatabaseProviding).self)
+// In {{FeatureName}}Module.moduleDidConnect(context:) -- Phase 2
+let database = context.capability((any DatabaseProviding).self)
 let repository = {{Repository}}(database: database)
 
-// App layer, at launch, before bridge.bootstrap()
+// App layer, once at launch (the stream registers and bootstraps every module)
 let database = try Database(
     config: .persistent(url: storeURL),   // `.inMemory` for UI tests and previews
     model: DatabaseModel(models: {{FeatureA}}Persistence.models + {{FeatureB}}Persistence.models)
 )
-bridge.provide((any DatabaseProviding).self, instance: database)
+ModuleStream.shared.open { deps in
+    deps.provide((any DatabaseProviding).self, instance: database)
+}
 ```
 
 - Build exactly one `Database` per process, at launch. Never create one inside a feature.
 - Adding, removing or changing a `@Model` changes the schema. Lightweight changes migrate automatically; anything else needs a `SchemaMigrationPlan` passed through `DatabaseModel(models:migrationPlan:)`.
-- ModuleBridge is not built yet: match `provide` / `capability` to its real API when it exists.
+- The App provides the database inside `ModuleStream.shared.open { deps in ... }`, before any module loads. A feature only looks it up with `context.capability(...)` in `moduleDidConnect(context:)`.
 
 ### Step 6: Implement the View Layer
 
