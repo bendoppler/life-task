@@ -43,4 +43,25 @@ public final class ModuleBridge {
         TreeWalk.connectAll(store)
         store.phase = .running
     }
+
+    public func sceneDidBecomeActive() {
+        requireRunning("sceneDidBecomeActive")
+        TreeWalk.deliver(store) { $0.sceneDidBecomeActive() }
+    }
+
+    public func sceneDidBecomeInactive() {
+        requireRunning("sceneDidBecomeInactive")
+        TreeWalk.deliver(store) { $0.sceneDidBecomeInactive() }
+    }
+
+    public func sceneDidEnterBackground() {
+        requireRunning("sceneDidEnterBackground")
+        TreeWalk.deliver(store) { $0.sceneDidEnterBackground() }
+    }
+
+    private func requireRunning(_ what: String) {
+        guard store.phase == .running else {
+            preconditionFailure("ModuleBridge: \(what) before bootstrap: \(String(describing: ModuleBridge.self))")
+        }
+    }
 }

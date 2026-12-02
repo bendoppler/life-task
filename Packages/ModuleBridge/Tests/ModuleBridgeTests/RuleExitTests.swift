@@ -21,7 +21,61 @@ final class SelfProvider: FeatureModule {
     }
 }
 
+@MainActor protocol Unimplemented {}
+
 struct RuleExitTests {
+    @Test("registering the same protocol twice exits")
+    func duplicateRegister() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bridge = ModuleBridge()
+                bridge.register(AlphaProviding.self, module: SpyModule(name: "A", log: CallLog()))
+                bridge.register(AlphaProviding.self, module: SpyModule(name: "B", log: CallLog()))
+            }
+        }
+    }
+
+    @Test("registering a module that does not conform to the protocol exits")
+    func nonConformingModule() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bridge = ModuleBridge()
+                bridge.register(Unimplemented.self, module: SpyModule(name: "A", log: CallLog()))
+            }
+        }
+    }
+
+    @Test("register after bootstrap exits")
+    func registerAfterBootstrap() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bridge = ModuleBridge()
+                bridge.bootstrap()
+                bridge.register(AlphaProviding.self, module: SpyModule(name: "A", log: CallLog()))
+            }
+        }
+    }
+
+    @Test("bootstrap twice exits")
+    func bootstrapTwice() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let bridge = ModuleBridge()
+                bridge.bootstrap()
+                bridge.bootstrap()
+            }
+        }
+    }
+
+    @Test("a scene call before bootstrap exits")
+    func sceneBeforeBootstrap() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                ModuleBridge().sceneDidBecomeActive()
+            }
+        }
+    }
+
     @Test("providing the same type twice exits")
     func duplicateProvide() async {
         await #expect(processExitsWith: .failure) {

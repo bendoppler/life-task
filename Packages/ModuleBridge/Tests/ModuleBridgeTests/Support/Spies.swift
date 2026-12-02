@@ -24,4 +24,7 @@ final class SpyModule: FeatureModule, AlphaProviding, BetaProviding {
 
     func moduleDidLoad(context: ModuleContext) { log.entries.append("\(name).load") }
     func moduleDidConnect(context: ModuleContext) { log.entries.append("\(name).connect") }
+    func sceneDidBecomeActive() { log.entries.append("\(name).active") }
+    func sceneDidBecomeInactive() { log.entries.append("\(name).inactive") }
+    func sceneDidEnterBackground() { log.entries.append("\(name).background") }
 }
