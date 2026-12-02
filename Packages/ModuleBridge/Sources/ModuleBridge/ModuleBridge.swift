@@ -59,9 +59,53 @@ public final class ModuleBridge {
         TreeWalk.deliver(store) { $0.sceneDidEnterBackground() }
     }
 
+    public var currentSession: SessionIdentifier? { store.session }
+
+    public func beginSession(_ name: some SessionName) {
+        requireRunning("beginSession")
+        if let active = store.session {
+            preconditionFailure("ModuleBridge: beginSession while a session is active: \(active.rawValue)")
+        }
+        let id = SessionIdentifier(rawValue: name.rawValue)
+        store.session = id
+        deliverSession { $0.sessionWillBegin(id) }
+        deliverSession { $0.sessionDidBegin(id) }
+    }
+
+    public func endSession() {
+        let id = requireActiveSession("endSession")
+        deliverSession { $0.sessionWillEnd(id) }
+        store.session = nil
+        deliverSession { $0.sessionDidEnd(id) }
+    }
+
+    public func authenticateSession() {
+        let id = requireActiveSession("authenticateSession")
+        deliverSession { $0.sessionDidAuthenticate(id) }
+    }
+
+    public func deauthenticateSession() {
+        let id = requireActiveSession("deauthenticateSession")
+        deliverSession { $0.sessionDidDeauthenticate(id) }
+    }
+
+    private func deliverSession(_ event: (any SessionModule) -> Void) {
+        TreeWalk.deliver(store) { module in
+            if let module = module as? any SessionModule { event(module) }
+        }
+    }
+
+    private func requireActiveSession(_ what: String) -> SessionIdentifier {
+        requireRunning(what)
+        guard let id = store.session else {
+            preconditionFailure("ModuleBridge: \(what) with no active session: \(String(describing: ModuleBridge.self))")
+        }
+        return id
+    }
+
     private func requireRunning(_ what: String) {
         guard store.phase == .running else {
-            preconditionFailure("ModuleBridge: \(what) before bootstrap: \(String(describing: ModuleBridge.self))")
+            preconditionFailure("ModuleBridge: \(what) called before bootstrap completed: \(String(describing: ModuleBridge.self))")
         }
     }
 }
