@@ -376,4 +376,52 @@ struct RuleExitTests {
         let stderr = String(decoding: result?.standardErrorContent ?? [], as: UTF8.self)
         #expect(stderr.contains("parent bridge released"))
     }
+
+    @Test("opening a stream twice exits")
+    func openTwice() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let engine = ModuleStreamEngine<Void, TestSession> { $0.bootstrap() }
+                engine.open()
+                engine.open()
+            }
+        }
+    }
+
+    @Test("a bootstrap closure that never bootstraps the bridge exits")
+    func closureSkipsBootstrap() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                ModuleStreamEngine<Void, TestSession> { _ in }.open()
+            }
+        }
+    }
+
+    @Test("reading modules before open exits")
+    func modulesBeforeOpen() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                let engine = ModuleStreamEngine<Int, TestSession> { $0.bootstrap(); return 1 }
+                _ = engine.modules
+            }
+        }
+    }
+
+    @Test("beginSession before open exits")
+    func engineBeginBeforeOpen() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                ModuleStreamEngine<Void, TestSession> { $0.bootstrap() }.beginSession(.unlocked)
+            }
+        }
+    }
+
+    @Test("a scene call before open exits")
+    func engineSceneBeforeOpen() async {
+        await #expect(processExitsWith: .failure) {
+            await MainActor.run {
+                ModuleStreamEngine<Void, TestSession> { $0.bootstrap() }.sceneDidBecomeActive()
+            }
+        }
+    }
 }

@@ -26,6 +26,8 @@ public final class ModuleBridge {
         store.lookupCapability(type)
     }
 
+    package var isRunning: Bool { store.phase == .running }
+
     public func bootstrap() {
         guard store.phase == .registering else {
             preconditionFailure("ModuleBridge: bootstrap called twice: \(String(describing: ModuleBridge.self))")
@@ -50,6 +52,7 @@ public final class ModuleBridge {
         TreeWalk.deliver(store) { $0.sceneDidEnterBackground() }
     }
 
+    /// Nil during "did end" events: the session has already ended by then.
     public var currentSession: SessionIdentifier? { store.session }
 
     public func beginSession(_ name: some SessionName) {
